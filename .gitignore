@@ -1,0 +1,4 @@
+node_modules/
+.playwright-mcp/
+package-lock.json
+*.log

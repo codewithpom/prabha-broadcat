@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>UCL Broadcast Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --accent: #00ffcc;
+    --accent-dim: #00ccaa;
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-border: #21262d;
+    --panel-hover: #1c2129;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --red: #f85149;
+    --red-dim: #da3633;
+    --yellow: #e3b341;
+    --yellow-dim: #bb8a1c;
+    --green: #3fb950;
+    --green-dim: #2ea043;
+    --purple: #a371f7;
+  }
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+    min-height: 100vh;
+  }
+
+  /* ─── HEADER ─────────────────────────────────────────────────── */
+  .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  .page-title {
+    font-size: 22px; font-weight: 800;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--accent);
+  }
+  .ws-status {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 600; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .ws-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--red);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .ws-dot.connected { background: var(--green); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* ─── LAYOUT GRID ────────────────────────────────────────────── */
+  .grid-main { display: grid; grid-template-columns: 1fr 340px; gap: 20px; margin-bottom: 20px; }
+  .grid-row   { display: grid; gap: 20px; margin-bottom: 20px; }
+  .grid-row.col2 { grid-template-columns: 1fr 1fr; }
+  .grid-row.col3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  /* ─── PANELS ─────────────────────────────────────────────────── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+  .panel-title {
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1.5px;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+
+  /* ─── FORM ELEMENTS ──────────────────────────────────────────── */
+  .form-group { margin-bottom: 14px; }
+  label {
+    display: block;
+    font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 1px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  input[type="text"], select {
+    width: 100%; padding: 9px 12px;
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    transition: border-color 0.2s;
+  }
+  input[type="text"]:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  select option { background: var(--bg); }
+
+  /* ─── BUTTONS ────────────────────────────────────────────────── */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 18px;
+    border: none; border-radius: 6px;
+    font-family: 'Inter', sans-serif;
+    font-size: 13px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary { background: var(--accent); color: #040e26; }
+  .btn-primary:hover { background: var(--accent-dim); }
+  .btn-danger  { background: var(--red); color: white; }
+  .btn-danger:hover { background: var(--red-dim); }
+  .btn-warning { background: var(--yellow); color: #111; }
+  .btn-warning:hover { background: var(--yellow-dim); }
+  .btn-success { background: var(--green); color: white; }
+  .btn-success:hover { background: var(--green-dim); }
+  .btn-ghost {
+    background: var(--panel-border);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { background: #30363d; color: var(--text); }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-lg { padding: 12px 24px; font-size: 15px; width: 100%; }
+  .btn-icon { padding: 9px 14px; font-size: 16px; }
+  .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* ─── SCORE SECTION ──────────────────────────────────────────── */
+  .score-display {
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .score-row {
+    display: flex; align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .score-row + .score-row { margin-top: 10px; }
+  .score-team-name {
+    font-size: 18px; font-weight: 800;
+    color: white; min-width: 60px;
+    text-transform: uppercase;
+  }
+  .score-val {
+    font-size: 28px; font-weight: 900;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    min-width: 36px; text-align: center;
+  }
+  .score-divider-line {
+    height: 1px; background: var(--panel-border);
+    margin: 12px 0;
+  }
+
+  /* ─── CLOCK ──────────────────────────────────────────────────── */
+  #time-display {
+    font-size: 56px; font-weight: 800;
+    color: white; font-variant-numeric: tabular-nums;
+    text-align: center;
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 16px;
+    letter-spacing: 2px;
+  }
+
+  /* ─── PHASE GRID ─────────────────────────────────────────────── */
+  .phase-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  .phase-btn {
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    font-family: 'Inter', sans-serif;
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    padding: 9px 4px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .phase-btn:hover { border-color: #30363d; color: var(--text); }
+  .phase-btn.active {
+    background: var(--accent);
+    color: #040e26;
+    border-color: var(--accent);
+  }
+  .phase-btn.active-ht { background: #f59e0b; color: #111; border-color: #f59e0b; }
+  .phase-btn.active-ft { background: var(--red); color: white; border-color: var(--red); }
+  .phase-btn.active-et { background: var(--purple); color: white; border-color: var(--purple); }
+  .phase-btn.active-pen { background: #ec4899; color: white; border-color: #ec4899; }
+
+  /* ─── STATS ROW ──────────────────────────────────────────────── */
+  .stat-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: center;
+    padding: 10px 14px;
+    background: var(--bg);
+    border-radius: 6px;
+    margin-bottom: 8px;
+    gap: 10px;
+  }
+  .stat-ctrl-group { display: flex; align-items: center; gap: 6px; }
+  .stat-ctrl-group.right { justify-content: flex-end; }
+  .stat-label-center { text-align: center; font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+  .stat-num { font-size: 18px; font-weight: 800; color: white; min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
+
+  /* ─── POSSESSION SLIDER ──────────────────────────────────────── */
+  .poss-row {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  .poss-pct { font-size: 16px; font-weight: 800; min-width: 44px; font-variant-numeric: tabular-nums; }
+  .poss-pct.home { color: var(--accent); }
+  .poss-pct.away { color: var(--text-dim); text-align: right; }
+  input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  /* ─── FADER SLIDERS ──────────────────────────────────────────── */
+  .fader-row {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+  }
+  .fader-label { font-size: 11px; font-weight: 600; color: var(--text-dim); min-width: 88px; }
+  .fader-val { font-size: 12px; font-weight: 700; color: var(--accent); min-width: 38px; text-align: right; }
+
+  /* ─── SPONSOR ────────────────────────────────────────────────── */
+  .sponsor-input-row { display: flex; gap: 8px; align-items: stretch; }
+  .sponsor-input-row input { flex: 1; }
+
+  /* ─── SEPARATORS ─────────────────────────────────────────────── */
+  .section-sep {
+    font-size: 10px; font-weight: 700;
+    color: var(--text-dim); text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin: 16px 0 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--panel-border);
+  }
+
+  /* ─── INLINE FORM ROWS ────────────────────────────────────────── */
+  .inline-row { display: flex; gap: 8px; align-items: flex-end; }
+  .inline-row .form-group { flex: 1; margin-bottom: 0; }
+  .inline-row .form-group.narrow { flex: 0 0 70px; }
+</style>
+</head>
+<body>
+
+<!-- ─── PAGE HEADER ───────────────────────────────────────────── -->
+<div class="page-header">
+  <div class="page-title">UCL Match Operations Center</div>
+  <div class="ws-status">
+    <div class="ws-dot" id="ws-dot"></div>
+    <span id="ws-label">Connecting…</span>
+  </div>
+</div>
+
+<!-- ─── ROW 1: TEAMS + CLOCK ──────────────────────────────────── -->
+<div class="grid-main">
+
+  <!-- Team & Score Panel -->
+  <div class="panel">
+    <div class="panel-title">Team Configuration & Score</div>
+    <div class="grid-row col2" style="margin-bottom:14px;">
+      <div class="form-group" style="margin-bottom:0">
+        <label>Home Team (Abbr.)</label>
+        <input type="text" id="t1" value="SJC" maxlength="5" oninput="updateTeams()">
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label>Away Team (Abbr.)</label>
+        <input type="text" id="t2" value="DPS" maxlength="5" oninput="updateTeams()">
+      </div>
+    </div>
+    <div class="score-display">
+      <div class="score-row">
+        <span class="score-team-name" id="t1-label">SJC</span>
+        <div class="btn-group">
+          <button class="btn btn-primary btn-sm" onclick="changeScore('score1',1)">+1 Goal</button>
+          <button class="btn btn-danger btn-sm" onclick="changeScore('score1',-1)">−1</button>
+        </div>
+        <span class="score-val" id="score1-disp">0</span>
+      </div>
+      <div class="score-divider-line"></div>
+      <div class="score-row">
+        <span class="score-team-name" id="t2-label">DPS</span>
+        <div class="btn-group">
+          <button class="btn btn-primary btn-sm" onclick="changeScore('score2',1)">+1 Goal</button>
+          <button class="btn btn-danger btn-sm" onclick="changeScore('score2',-1)">−1</button>
+        </div>
+        <span class="score-val" id="score2-disp">0</span>
+      </div>
+    </div>
+
+    <div class="form-group" style="margin-bottom:10px;">
+      <label>Last Goal Scorer (optional)</label>
+      <div class="inline-row" style="gap:8px;">
+        <input type="text" id="goal-scorer" placeholder="Player name">
+        <select id="goal-scorer-pos" style="flex:0 0 90px;">
+          <option value="">— Pos</option>
+          <option value="GK">GK</option>
+          <option value="CB">CB</option>
+          <option value="LB">LB</option>
+          <option value="RB">RB</option>
+          <option value="CDM">CDM</option>
+          <option value="CM">CM</option>
+          <option value="CAM">CAM</option>
+          <option value="LW">LW</option>
+          <option value="RW">RW</option>
+          <option value="ST">ST</option>
+          <option value="CF">CF</option>
+        </select>
+        <button class="btn btn-primary btn-sm" onclick="replayGoal()">▶ Replay Banner</button>
+      </div>
+    </div>
+
+    <div class="section-sep">Disciplinary Bookings</div>
+    <div class="inline-row" style="margin-bottom:10px;">
+      <div class="form-group">
+        <label>Target Team</label>
+        <select id="card-team">
+          <option value="team1">Home Team</option>
+          <option value="team2">Away Team</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Card Type</label>
+        <select id="card-color">
+          <option value="yellow">Yellow Card</option>
+          <option value="red">Red Card</option>
+        </select>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-warning" onclick="issueCard()">Issue Card</button>
+      <button class="btn btn-ghost" onclick="clearCards()">Clear All Badges</button>
+    </div>
+    <div style="margin-top:10px; font-size:12px; color:var(--text-dim); display:flex; gap:20px;">
+      <span id="card-tally-t1">SJC: 0Y 0R</span>
+      <span id="card-tally-t2">DPS: 0Y 0R</span>
+    </div>
+  </div>
+
+  <!-- Clock Panel -->
+  <div class="panel">
+    <div class="panel-title">Match Phase & Clock</div>
+    <div id="time-display">00:00</div>
+
+    <label style="margin-bottom:8px; display:block;">Active Period</label>
+    <div class="phase-grid">
+      <div id="p-1ST" class="phase-btn active" onclick="setPhase('1ST')">1st Half</div>
+      <div id="p-HT"  class="phase-btn"        onclick="setPhase('HT')">Half-Time</div>
+      <div id="p-2ND" class="phase-btn"        onclick="setPhase('2ND')">2nd Half</div>
+      <div id="p-FT"  class="phase-btn"        onclick="setPhase('FT')">Full-Time</div>
+      <div id="p-ET"  class="phase-btn"        onclick="setPhase('ET')">Extra Time</div>
+      <div id="p-PEN" class="phase-btn"        onclick="setPhase('PEN')">Penalties</div>
+    </div>
+
+    <div class="form-group" style="margin-bottom:10px;">
+      <label>Stoppage Time (Added Mins)</label>
+      <div class="inline-row" style="gap:8px;">
+        <select id="stoppageMins" style="flex:1;">
+          <option value="0">None (+0')</option>
+          <option value="1">+1 Min</option>
+          <option value="2">+2 Mins</option>
+          <option value="3" selected>+3 Mins</option>
+          <option value="4">+4 Mins</option>
+          <option value="5">+5 Mins</option>
+          <option value="6">+6 Mins</option>
+        </select>
+        <button class="btn btn-primary btn-sm" onclick="applyStoppage()">Apply</button>
+      </div>
+    </div>
+
+    <div class="btn-group" style="flex-direction:column;">
+      <button class="btn btn-primary btn-lg" id="timer-btn" onclick="toggleTimer()">Start Match</button>
+      <button class="btn btn-danger btn-lg" onclick="resetTimer()">Reset Clock</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ─── ROW 2: SUBSTITUTION + CARDS ───────────────────────────── -->
+<div class="grid-row col2">
+
+  <!-- Substitution -->
+  <div class="panel">
+    <div class="panel-title">Manager Substitution</div>
+    <div class="inline-row" style="margin-bottom:12px;">
+      <div class="form-group narrow">
+        <label>#  Out</label>
+        <input type="text" id="sub-out-num" placeholder="10">
+      </div>
+      <div class="form-group">
+        <label>Player Out</label>
+        <input type="text" id="sub-out-name" placeholder="Player name">
+      </div>
+      <div class="form-group" style="flex:0 0 90px;">
+        <label>Position</label>
+        <select id="sub-out-pos">
+          <option value="">— Pos</option>
+          <option value="GK">GK</option>
+          <option value="CB">CB</option>
+          <option value="LB">LB</option>
+          <option value="RB">RB</option>
+          <option value="CDM">CDM</option>
+          <option value="CM">CM</option>
+          <option value="CAM">CAM</option>
+          <option value="LW">LW</option>
+          <option value="RW">RW</option>
+          <option value="ST">ST</option>
+          <option value="CF">CF</option>
+        </select>
+      </div>
+    </div>
+    <div class="inline-row" style="margin-bottom:14px;">
+      <div class="form-group narrow">
+        <label>#  In</label>
+        <input type="text" id="sub-in-num" placeholder="17">
+      </div>
+      <div class="form-group">
+        <label>Player In</label>
+        <input type="text" id="sub-in-name" placeholder="Player name">
+      </div>
+      <div class="form-group" style="flex:0 0 90px;">
+        <label>Position</label>
+        <select id="sub-in-pos">
+          <option value="">— Pos</option>
+          <option value="GK">GK</option>
+          <option value="CB">CB</option>
+          <option value="LB">LB</option>
+          <option value="RB">RB</option>
+          <option value="CDM">CDM</option>
+          <option value="CM">CM</option>
+          <option value="CAM">CAM</option>
+          <option value="LW">LW</option>
+          <option value="RW">RW</option>
+          <option value="ST">ST</option>
+          <option value="CF">CF</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-success btn-lg" onclick="triggerSub()">▲ ▼ Deploy Substitution Banner</button>
+  </div>
+
+  <!-- Sponsor -->
+  <div class="panel">
+    <div class="panel-title">Commercial Activation</div>
+    <div class="form-group">
+      <label>Sponsor Text</label>
+      <div class="sponsor-input-row">
+        <input type="text" id="sponsor-text" value="Powered by your school sponsors">
+      </div>
+    </div>
+    <div class="btn-group" style="margin-bottom:20px;">
+      <button class="btn btn-primary" onclick="toggleSponsor(true)">Deploy Banner</button>
+      <button class="btn btn-danger" onclick="toggleSponsor(false)">Retract</button>
+    </div>
+
+    <div class="section-sep">Overlay Faders</div>
+    <div class="fader-row">
+      <span class="fader-label">Scorebug</span>
+      <input type="range" id="fade-scorebug" min="0" max="1" step="0.05" value="1" oninput="updateFader('scorebugOpacity','fade-scorebug-val',this.value)">
+      <span class="fader-val" id="fade-scorebug-val">100%</span>
+    </div>
+    <div class="fader-row">
+      <span class="fader-label">Sponsor Bar</span>
+      <input type="range" id="fade-sponsor" min="0" max="1" step="0.05" value="1" oninput="updateFader('sponsorOpacity','fade-sponsor-val',this.value)">
+      <span class="fader-val" id="fade-sponsor-val">100%</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ─── ROW 3: STATS ──────────────────────────────────────────── -->
+<div class="panel" style="margin-bottom:0;">
+  <div class="panel-title">Match Statistics Matrix</div>
+
+  <div class="stat-row">
+    <div class="stat-ctrl-group">
+      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('shots1',1)">+</button>
+      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('shots1',-1)">−</button>
+      <span class="stat-num" id="d-shots1">0</span>
+    </div>
+    <div class="stat-label-center">Shots on Target</div>
+    <div class="stat-ctrl-group right">
+      <span class="stat-num" id="d-shots2">0</span>
+      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('shots2',1)">+</button>
+      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('shots2',-1)">−</button>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-ctrl-group">
+      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('fouls1',1)">+</button>
+      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('fouls1',-1)">−</button>
+      <span class="stat-num" id="d-fouls1">0</span>
+    </div>
+    <div class="stat-label-center">Fouls</div>
+    <div class="stat-ctrl-group right">
+      <span class="stat-num" id="d-fouls2">0</span>
+      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('fouls2',1)">+</button>
+      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('fouls2',-1)">−</button>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-ctrl-group">
+      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('corners1',1)">+</button>
+      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('corners1',-1)">−</button>
+      <span class="stat-num" id="d-corners1">0</span>
+    </div>
+    <div class="stat-label-center">Corner Kicks</div>
+    <div class="stat-ctrl-group right">
+      <span class="stat-num" id="d-corners2">0</span>
+      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('corners2',1)">+</button>
+      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('corners2',-1)">−</button>
+    </div>
+  </div>
+
+  <div class="poss-row">
+    <span class="poss-pct home" id="d-poss1">50%</span>
+    <input type="range" id="poss-slider" min="0" max="100" value="50" oninput="updatePoss(this.value)">
+    <span class="poss-pct away" id="d-poss2">50%</span>
+  </div>
+  <div class="stat-label-center" style="margin-bottom:14px;">Ball Possession</div>
+
+  <div class="btn-group">
+    <button class="btn btn-primary" onclick="toggleStats(true)">Deploy Stats Graphic</button>
+    <button class="btn btn-danger" onclick="toggleStats(false)">Retract</button>
+  </div>
+</div>
+
+<script>
+  // ─── STATE ─────────────────────────────────────────────────────
+  let seconds = 0;
+  let timerInterval = null;
+  let state = {
+    team1: 'SJC', team2: 'DPS',
+    score1: 0, score2: 0,
+    matchTimer: '00:00',
+    matchPhase: '1ST',
+    stoppageMinutes: 0, showStoppage: false,
+    // Goals
+    goalScorer: '', goalTeam: 'team1', goalTrigger: 0,
+    // Sub
+    subOutNum: '', subOutName: '', subInNum: '', subInName: '', subTrigger: 0,
+    // Cards
+    cardTrigger: 0, cardType: 'yellow', cardTeamTarget: 'team1',
+    t1Cards: '', t2Cards: '',
+    // Sponsor
+    showSponsor: false, sponsorText: '',
+    // Faders
+    scorebugOpacity: 1, sponsorOpacity: 1,
+    // Stats
+    showStats: false,
+    shots1: 0, shots2: 0,
+    fouls1: 0, fouls2: 0,
+    corners1: 0, corners2: 0,
+    poss1: 50, poss2: 50,
+    goalScorerPosition: '',
+    subOutPosition: '', subInPosition: '',
+  };
+
+  // ─── WEBSOCKET ─────────────────────────────────────────────────
+  let ws;
+  function connect() {
+    ws = new WebSocket('ws://localhost:8080');
+    ws.onopen = () => {
+      document.getElementById('ws-dot').className = 'ws-dot connected';
+      document.getElementById('ws-label').textContent = 'Live';
+      send();
+    };
+    ws.onclose = () => {
+      document.getElementById('ws-dot').className = 'ws-dot';
+      document.getElementById('ws-label').textContent = 'Reconnecting…';
+      setTimeout(connect, 3000);
+    };
+    ws.onerror = () => {};
+  }
+  connect();
+
+  function send() {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(state));
+    }
+  }
+
+  // ─── TEAMS ─────────────────────────────────────────────────────
+  function updateTeams() {
+    state.team1 = document.getElementById('t1').value.toUpperCase() || 'HOME';
+    state.team2 = document.getElementById('t2').value.toUpperCase() || 'AWAY';
+    document.getElementById('t1-label').textContent = state.team1;
+    document.getElementById('t2-label').textContent = state.team2;
+    updateCardTally();
+    send();
+  }
+
+  // ─── SCORE ─────────────────────────────────────────────────────
+  function changeScore(key, delta) {
+    state[key] = Math.max(0, state[key] + delta);
+    document.getElementById(key === 'score1' ? 'score1-disp' : 'score2-disp').textContent = state[key];
+    if (delta > 0) {
+      state.goalTeam            = key === 'score1' ? 'team1' : 'team2';
+      state.goalScorer          = document.getElementById('goal-scorer').value.trim();
+      state.goalScorerPosition  = document.getElementById('goal-scorer-pos').value;
+      state.goalTrigger         = Date.now();
+    }
+    send();
+  }
+
+  function replayGoal() {
+    state.goalScorer         = document.getElementById('goal-scorer').value.trim();
+    state.goalScorerPosition = document.getElementById('goal-scorer-pos').value;
+    state.goalTrigger        = Date.now();
+    send();
+  }
+
+  // ─── PHASE & CLOCK ─────────────────────────────────────────────
+  const phaseClasses = { '1ST':'active','HT':'active-ht','2ND':'active','FT':'active-ft','ET':'active-et','PEN':'active-pen' };
+
+  function setPhase(phase) {
+    state.matchPhase = phase;
+    document.querySelectorAll('.phase-btn').forEach(b => b.className = 'phase-btn');
+    document.getElementById(`p-${phase}`).classList.add(phaseClasses[phase] || 'active');
+
+    if (phase === '1ST') { seconds = 0; }
+    else if (phase === 'HT') { clearInterval(timerInterval); timerInterval = null; btnLabel('Halftime'); seconds = 2700; }
+    else if (phase === '2ND') { seconds = 2700; }
+    else if (phase === 'FT') { clearInterval(timerInterval); timerInterval = null; btnLabel('Start Match'); seconds = 5400; state.showStoppage = false; }
+    else if (phase === 'ET') { seconds = 5400; }
+    else if (phase === 'PEN') { clearInterval(timerInterval); timerInterval = null; btnLabel('Start Match'); }
+    updateClock();
+  }
+
+  function btnLabel(txt) { document.getElementById('timer-btn').textContent = txt; }
+
+  function updateClock() {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    let ts = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    if (state.matchPhase === '1ST' && seconds >= 2700) ts = '45:00';
+    else if (state.matchPhase === 'HT')  ts = '45:00';
+    else if (state.matchPhase === '2ND' && seconds >= 5400) ts = '90:00';
+    else if (state.matchPhase === 'FT')  ts = '90:00';
+    state.matchTimer = ts;
+    document.getElementById('time-display').textContent = ts;
+    send();
+  }
+
+  function toggleTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      btnLabel('Resume Match');
+    } else {
+      if (state.matchPhase === 'HT' || state.matchPhase === 'FT' || state.matchPhase === 'PEN') return;
+      btnLabel('Pause Match');
+      timerInterval = setInterval(() => { seconds++; updateClock(); }, 1000);
+    }
+  }
+
+  function resetTimer() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    setPhase('1ST');
+    btnLabel('Start Match');
+  }
+
+  function applyStoppage() {
+    const m = parseInt(document.getElementById('stoppageMins').value);
+    state.stoppageMinutes = m;
+    state.showStoppage = m > 0;
+    send();
+  }
+
+  // ─── SUBSTITUTION ──────────────────────────────────────────────
+  function triggerSub() {
+    state.subOutNum      = document.getElementById('sub-out-num').value || '?';
+    state.subOutName     = document.getElementById('sub-out-name').value || 'Player';
+    state.subOutPosition = document.getElementById('sub-out-pos').value;
+    state.subInNum       = document.getElementById('sub-in-num').value || '?';
+    state.subInName      = document.getElementById('sub-in-name').value || 'Player';
+    state.subInPosition  = document.getElementById('sub-in-pos').value;
+    state.subTrigger     = Date.now();
+    send();
+  }
+
+  // ─── CARDS ─────────────────────────────────────────────────────
+  function issueCard() {
+    const team  = document.getElementById('card-team').value;
+    const color = document.getElementById('card-color').value;
+    state.cardType       = color;
+    state.cardTeamTarget = team;
+    state.cardTrigger    = Date.now();
+    const key = team === 'team1' ? 't1Cards' : 't2Cards';
+    state[key] = state[key] ? state[key] + ',' + color : color;
+    updateCardTally();
+    send();
+  }
+
+  function clearCards() {
+    state.t1Cards = '';
+    state.t2Cards = '';
+    updateCardTally();
+    send();
+  }
+
+  function updateCardTally() {
+    function count(cards, color) {
+      if (!cards) return 0;
+      return cards.split(',').filter(c => c.trim() === color).length;
+    }
+    document.getElementById('card-tally-t1').textContent =
+      `${state.team1}: ${count(state.t1Cards,'yellow')}Y ${count(state.t1Cards,'red')}R`;
+    document.getElementById('card-tally-t2').textContent =
+      `${state.team2}: ${count(state.t2Cards,'yellow')}Y ${count(state.t2Cards,'red')}R`;
+  }
+
+  // ─── SPONSOR ───────────────────────────────────────────────────
+  function toggleSponsor(show) {
+    state.sponsorText = document.getElementById('sponsor-text').value;
+    state.showSponsor = show;
+    send();
+  }
+
+  // ─── FADERS ────────────────────────────────────────────────────
+  function updateFader(stateKey, labelId, val) {
+    document.getElementById(labelId).textContent = Math.round(val * 100) + '%';
+    state[stateKey] = parseFloat(val);
+    send();
+  }
+
+  // ─── STATS ─────────────────────────────────────────────────────
+  function adj(key, delta) {
+    state[key] = Math.max(0, state[key] + delta);
+    document.getElementById(`d-${key}`).textContent = state[key];
+    send();
+  }
+
+  function updatePoss(val) {
+    state.poss1 = parseInt(val);
+    state.poss2 = 100 - state.poss1;
+    document.getElementById('d-poss1').textContent = state.poss1 + '%';
+    document.getElementById('d-poss2').textContent = state.poss2 + '%';
+    send();
+  }
+
+  function toggleStats(show) {
+    state.showStats = show;
+    send();
+  }
+
+  // ─── INIT ──────────────────────────────────────────────────────
+  window.onload = () => { updateTeams(); updateCardTally(); };
+</script>
+</body>
+</html>

@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Broadcast Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0;
+    width: 1920px; height: 1080px;
+    background: transparent;
+    font-family: 'Montserrat', sans-serif;
+    overflow: hidden;
+    color: white;
+  }
+
+  /* ─── SCOREBUG WRAPPER ─────────────────────────────────────── */
+  #scorebug-wrapper {
+    position: absolute;
+    top: 60px; left: 50px;
+    transition: opacity 0.3s ease;
+  }
+
+  #phase-pill {
+    position: absolute;
+    top: -22px; left: 14px;
+    background: #00ffcc;
+    color: #040e26;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    padding: 3px 12px;
+    border-radius: 4px 4px 0 0;
+    text-transform: uppercase;
+    transition: background 0.3s ease, color 0.3s ease;
+  }
+  #phase-pill.halftime  { background: #f59e0b; color: #111; }
+  #phase-pill.fulltime  { background: #ef4444; color: white; }
+  #phase-pill.et        { background: #8b5cf6; color: white; }
+  #phase-pill.pen       { background: #ec4899; color: white; }
+
+  #scorebug {
+    display: flex;
+    align-items: stretch;
+    background: linear-gradient(135deg, #040e26 0%, #0b1a4d 100%);
+    border: 2px solid #00ffcc;
+    box-shadow: 0 0 20px rgba(0,255,204,0.25), inset 0 1px 0 rgba(255,255,255,0.05);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .team-block {
+    display: flex;
+    align-items: center;
+    padding: 8px 14px;
+    gap: 6px;
+  }
+  .team-name {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+  }
+  .card-stack {
+    display: flex;
+    flex-direction: row;
+    gap: 3px;
+    align-items: center;
+  }
+  .card-pip {
+    width: 9px; height: 13px;
+    border-radius: 1px;
+    display: block;
+    box-shadow: 0 0 5px currentColor;
+  }
+  .card-pip.yellow { background: #f59e0b; color: #f59e0b; }
+  .card-pip.red    { background: #ef4444; color: #ef4444; }
+
+  .score-divider {
+    display: flex;
+    align-items: center;
+    background: rgba(0,0,0,0.3);
+    border-left: 1px solid rgba(0,255,204,0.2);
+    border-right: 1px solid rgba(0,255,204,0.2);
+  }
+  .score-box {
+    font-size: 30px;
+    font-weight: 900;
+    padding: 8px 16px;
+    background: white;
+    color: #040e26;
+    line-height: 1;
+  }
+  .score-sep {
+    font-size: 13px;
+    font-weight: 700;
+    color: #00ffcc;
+    padding: 0 10px;
+  }
+
+  #timer-block {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-left: 1px solid rgba(0,255,204,0.25);
+    background: rgba(0,0,0,0.2);
+  }
+  #timer {
+    font-size: 22px;
+    font-weight: 800;
+    color: #00ffcc;
+    letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
+  }
+  #stoppage-badge {
+    background: #ef4444;
+    color: white;
+    font-size: 13px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 3px;
+    box-shadow: 0 0 8px rgba(239,68,68,0.6);
+    display: none;
+  }
+
+  /* ─── GOAL BANNER ───────────────────────────────────────────── */
+  #goal-banner {
+    position: absolute;
+    bottom: -200px;
+    left: 50%; transform: translateX(-50%);
+    width: 700px;
+    background: linear-gradient(135deg, #020a1e 0%, #0a1745 50%, #020a1e 100%);
+    border: 3px solid #00ffcc;
+    border-radius: 8px;
+    box-shadow: 0 0 40px rgba(0,255,204,0.5), 0 20px 60px rgba(0,0,0,0.6);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 40px;
+    opacity: 0;
+    visibility: hidden;
+    z-index: 20;
+    overflow: hidden;
+  }
+  #goal-banner::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 60%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(0,255,204,0.07), transparent);
+    animation: shine 3s ease-in-out infinite;
+  }
+  @keyframes shine { to { left: 150%; } }
+  .goal-word {
+    font-size: 52px;
+    font-weight: 900;
+    letter-spacing: 10px;
+    color: white;
+    text-shadow: 0 0 15px #00ffcc, 0 0 30px rgba(0,255,204,0.4);
+    animation: goalPulse 0.8s ease-in-out infinite alternate;
+    line-height: 1;
+  }
+  @keyframes goalPulse {
+    from { text-shadow: 0 0 10px #00ffcc; }
+    to   { text-shadow: 0 0 25px #00ffcc, 0 0 50px rgba(0,255,204,0.6), 0 0 2px white; }
+  }
+  .goal-scorer-name {
+    font-size: 20px;
+    font-weight: 700;
+    color: #00ffcc;
+    letter-spacing: 3px;
+    margin-top: 6px;
+    text-transform: uppercase;
+  }
+  .goal-scorer-pos {
+    font-size: 11px; font-weight: 900;
+    letter-spacing: 2.5px; text-transform: uppercase;
+    background: #00ffcc; color: #040e26;
+    padding: 3px 10px; border-radius: 2px;
+    margin-top: 6px;
+    display: none;
+  }
+  .animate-goal { animation: popGoal 7s cubic-bezier(0.19,1,0.22,1) forwards; }
+  @keyframes popGoal {
+    0%   { bottom: -200px; opacity: 0; visibility: visible; transform: translateX(-50%) scale(0.85); }
+    8%   { bottom: 80px; opacity: 1; transform: translateX(-50%) scale(1.04); }
+    12%  { bottom: 70px; transform: translateX(-50%) scale(1); }
+    85%  { bottom: 70px; opacity: 1; transform: translateX(-50%) scale(1); }
+    100% { bottom: -200px; opacity: 0; transform: translateX(-50%) scale(0.9); visibility: hidden; }
+  }
+
+  /* ─── SUBSTITUTION BANNER ───────────────────────────────────── */
+  #sub-banner {
+    position: absolute;
+    bottom: -200px;
+    left: 50%; transform: translateX(-50%);
+    width: 780px; height: 120px;
+    background: rgba(4, 12, 32, 0.96);
+    border: 2px solid #10b981;
+    border-radius: 6px;
+    box-shadow: 0 0 25px rgba(16,185,129,0.3), 0 20px 50px rgba(0,0,0,0.6);
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    z-index: 18;
+  }
+  .sub-accent {
+    width: 6px;
+    background: linear-gradient(180deg, #10b981 0%, #ef4444 100%);
+  }
+  .sub-content {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30px;
+  }
+  .sub-player-col { display: flex; flex-direction: column; justify-content: center; }
+  .sub-dir-label {
+    font-size: 10px; font-weight: 900;
+    letter-spacing: 2px; text-transform: uppercase;
+    margin-bottom: 5px;
+  }
+  .sub-dir-label.out { color: #ef4444; }
+  .sub-dir-label.in  { color: #10b981; }
+  .sub-player-row { display: flex; align-items: center; gap: 12px; }
+  .sub-arrow { font-size: 22px; }
+  .sub-arrow.out { color: #ef4444; }
+  .sub-arrow.in  { color: #10b981; }
+  .sub-num {
+    font-size: 14px; font-weight: 900;
+    padding: 3px 8px; border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sub-num.out { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
+  .sub-num.in  { background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
+  .sub-name { font-size: 24px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+  .sub-divider {
+    width: 1px; height: 60px;
+    background: rgba(255,255,255,0.1);
+  }
+  .animate-sub { animation: popBanner 8s cubic-bezier(0.19,1,0.22,1) forwards; }
+  .sub-pos {
+    font-size: 10px; font-weight: 900;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 2px;
+    display: none;
+  }
+  .sub-pos.out { background: rgba(239,68,68,0.2); color: #ef4444; border: 1px solid rgba(239,68,68,0.35); }
+  .sub-pos.in  { background: rgba(16,185,129,0.2); color: #10b981; border: 1px solid rgba(16,185,129,0.35); }
+
+  /* ─── CARD BANNER ───────────────────────────────────────────── */
+  #card-banner {
+    position: absolute;
+    bottom: -200px;
+    left: 50%; transform: translateX(-50%);
+    width: 580px; height: 110px;
+    background: #040e26;
+    border-radius: 6px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    display: flex;
+    align-items: center;
+    padding: 0 30px;
+    gap: 25px;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    z-index: 17;
+  }
+  .card-visual {
+    width: 44px; height: 62px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .card-visual.yellow {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    box-shadow: 0 0 20px rgba(245,158,11,0.7);
+    border-top: 4px solid #fbbf24;
+  }
+  .card-visual.red {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    box-shadow: 0 0 20px rgba(239,68,68,0.7);
+    border-top: 4px solid #f87171;
+  }
+  #card-banner-border {
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 4px;
+  }
+  .card-meta { display: flex; flex-direction: column; gap: 4px; }
+  .card-type-label {
+    font-size: 11px; font-weight: 900;
+    letter-spacing: 2px; text-transform: uppercase;
+    color: #9ca3af;
+  }
+  .card-team-name {
+    font-size: 28px; font-weight: 900;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    line-height: 1;
+  }
+  .animate-card { animation: popBanner 6s cubic-bezier(0.19,1,0.22,1) forwards; }
+
+  /* ─── SHARED POPUP ANIMATION ────────────────────────────────── */
+  @keyframes popBanner {
+    0%   { bottom: -200px; opacity: 0; visibility: visible; }
+    7%   { bottom: 70px; opacity: 1; }
+    93%  { bottom: 70px; opacity: 1; }
+    100% { bottom: -200px; opacity: 0; visibility: hidden; }
+  }
+
+  /* ─── SPONSOR BANNER ────────────────────────────────────────── */
+  #sponsor-banner {
+    position: absolute;
+    bottom: -160px;
+    left: 50%; transform: translateX(-50%);
+    width: 760px; height: 72px;
+    background: linear-gradient(90deg, #040e26 0%, #0d1f5e 50%, #040e26 100%);
+    border: 2px solid #00ffcc;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    box-shadow: 0 0 20px rgba(0,255,204,0.2);
+    transition: bottom 0.55s cubic-bezier(0.175,0.885,0.32,1.275), opacity 0.3s ease;
+    z-index: 10;
+  }
+  #sponsor-banner.show { bottom: 30px; }
+  #sponsor-label {
+    font-size: 9px; font-weight: 900;
+    letter-spacing: 3px; color: #00ffcc;
+    text-transform: uppercase;
+    border: 1px solid rgba(0,255,204,0.4);
+    padding: 2px 8px; border-radius: 2px;
+  }
+  #sponsor-text { color: white; }
+
+  /* ─── STATS BOARD ───────────────────────────────────────────── */
+  #stats-board {
+    position: absolute;
+    top: 1200px;
+    left: 50%; transform: translateX(-50%);
+    width: 680px;
+    background: linear-gradient(160deg, #040c24 0%, #0a1845 100%);
+    border: 2px solid #00ffcc;
+    border-radius: 10px;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.8), 0 0 40px rgba(0,255,204,0.1);
+    overflow: hidden;
+    transition: top 0.65s cubic-bezier(0.19,1,0.22,1);
+    z-index: 25;
+  }
+  #stats-board.show { top: 280px; }
+  .stats-header-bar {
+    background: linear-gradient(90deg, #00ffcc, #00e6b8);
+    color: #040c24;
+    font-size: 12px; font-weight: 900;
+    letter-spacing: 3px; text-transform: uppercase;
+    text-align: center;
+    padding: 10px;
+  }
+  .stats-teams-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid rgba(0,255,204,0.15);
+  }
+  .stats-team-label {
+    text-align: center;
+    font-size: 13px; font-weight: 800;
+    letter-spacing: 2px;
+    padding: 8px;
+  }
+  .stats-team-label.home { color: #00ffcc; border-right: 1px solid rgba(0,255,204,0.15); }
+  .stats-team-label.away { color: #e5e7eb; }
+  .stats-row {
+    display: grid;
+    grid-template-columns: 22% 56% 22%;
+    align-items: center;
+    padding: 14px 24px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .stats-row:last-child { border-bottom: none; }
+  .stat-val { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .stat-val.home { color: #00ffcc; text-align: left; }
+  .stat-val.away { color: #e5e7eb; text-align: right; }
+  .stat-label {
+    text-align: center;
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    color: #6b7280;
+  }
+  .poss-bar-wrap {
+    display: grid;
+    grid-template-columns: 22% 56% 22%;
+    align-items: center;
+    padding: 14px 24px;
+  }
+  .poss-bar-outer {
+    height: 6px; border-radius: 3px;
+    background: rgba(255,255,255,0.1);
+    overflow: hidden;
+  }
+  .poss-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00ffcc, #0099cc);
+    border-radius: 3px;
+    transition: width 0.5s ease;
+  }
+</style>
+</head>
+<body>
+
+<!-- ─── SCOREBUG ──────────────────────────────────────────────── -->
+<div id="scorebug-wrapper">
+  <div id="phase-pill">1ST</div>
+  <div id="scorebug">
+    <div class="team-block">
+      <div class="team-name" id="team1-name">SJC</div>
+      <div class="card-stack" id="t1-cards"></div>
+    </div>
+    <div class="score-divider">
+      <div class="score-box" id="score1">0</div>
+      <div class="score-sep">—</div>
+      <div class="score-box" id="score2">0</div>
+    </div>
+    <div class="team-block">
+      <div class="card-stack" id="t2-cards"></div>
+      <div class="team-name" id="team2-name">DPS</div>
+    </div>
+    <div id="timer-block">
+      <div id="timer">00:00</div>
+      <div id="stoppage-badge">+3</div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── STATS BOARD ───────────────────────────────────────────── -->
+<div id="stats-board">
+  <div class="stats-header-bar">Match Statistics</div>
+  <div class="stats-teams-row">
+    <div class="stats-team-label home" id="stats-t1-label">SJC</div>
+    <div class="stats-team-label away" id="stats-t2-label">DPS</div>
+  </div>
+  <div class="poss-bar-wrap">
+    <div class="stat-val home" id="stat-poss1">50%</div>
+    <div>
+      <div class="stat-label" style="margin-bottom:6px;">Ball Possession</div>
+      <div class="poss-bar-outer">
+        <div class="poss-bar-fill" id="poss-bar" style="width:50%"></div>
+      </div>
+    </div>
+    <div class="stat-val away" id="stat-poss2" style="text-align:right">50%</div>
+  </div>
+  <div class="stats-row">
+    <div class="stat-val home" id="stat-shots1">0</div>
+    <div class="stat-label">Shots on Target</div>
+    <div class="stat-val away" id="stat-shots2">0</div>
+  </div>
+  <div class="stats-row">
+    <div class="stat-val home" id="stat-fouls1">0</div>
+    <div class="stat-label">Fouls</div>
+    <div class="stat-val away" id="stat-fouls2">0</div>
+  </div>
+  <div class="stats-row">
+    <div class="stat-val home" id="stat-corners1">0</div>
+    <div class="stat-label">Corner Kicks</div>
+    <div class="stat-val away" id="stat-corners2">0</div>
+  </div>
+</div>
+
+<!-- ─── GOAL BANNER ───────────────────────────────────────────── -->
+<div id="goal-banner">
+  <div class="goal-word">GOAL!</div>
+  <div class="goal-scorer-name" id="goal-team-name">TEAM NAME</div>
+  <div class="goal-scorer-pos" id="goal-scorer-pos"></div>
+</div>
+
+<!-- ─── SUBSTITUTION BANNER ───────────────────────────────────── -->
+<div id="sub-banner">
+  <div class="sub-accent"></div>
+  <div class="sub-content">
+    <div class="sub-player-col">
+      <div class="sub-dir-label out">Substitution Out</div>
+      <div class="sub-player-row">
+        <span class="sub-arrow out">▼</span>
+        <span class="sub-num out" id="sub-out-num">10</span>
+        <span class="sub-name" id="sub-out-name">Player Name</span>
+        <span class="sub-pos out" id="sub-out-pos"></span>
+      </div>
+    </div>
+    <div class="sub-divider"></div>
+    <div class="sub-player-col">
+      <div class="sub-dir-label in">Substitution In</div>
+      <div class="sub-player-row">
+        <span class="sub-arrow in">▲</span>
+        <span class="sub-num in" id="sub-in-num">17</span>
+        <span class="sub-name" id="sub-in-name">Player Name</span>
+        <span class="sub-pos in" id="sub-in-pos"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── CARD BANNER ───────────────────────────────────────────── -->
+<div id="card-banner">
+  <div id="card-banner-border"></div>
+  <div class="card-visual" id="card-visual"></div>
+  <div class="card-meta">
+    <div class="card-type-label" id="card-type-label">Yellow Card</div>
+    <div class="card-team-name" id="card-team-name">Team Name</div>
+  </div>
+</div>
+
+<!-- ─── SPONSOR BANNER ────────────────────────────────────────── -->
+<div id="sponsor-banner">
+  <span id="sponsor-label">Sponsor</span>
+  <span id="sponsor-text">Sponsor Name Here</span>
+</div>
+
+<script>
+  const ws = new WebSocket('ws://localhost:8080');
+  let prevScore1 = 0, prevScore2 = 0;
+  let lastSubTrigger = 0, lastCardTrigger = 0, lastGoalTrigger = 0;
+
+  ws.onmessage = ({ data }) => {
+    const d = JSON.parse(data);
+
+    // Goal detection — explicit trigger takes priority (carries scorer name)
+    const goalTriggerFired = d.goalTrigger && d.goalTrigger !== lastGoalTrigger;
+    if (goalTriggerFired) {
+      lastGoalTrigger = d.goalTrigger;
+      const teamName = d.goalTeam === 'team1' ? d.team1 : d.team2;
+      triggerGoal(teamName, d.goalScorer || '', d.goalScorerPosition || '');
+    } else if (d.score1 > prevScore1) {
+      triggerGoal(d.team1, '', '');
+    } else if (d.score2 > prevScore2) {
+      triggerGoal(d.team2, '', '');
+    }
+    prevScore1 = d.score1;
+    prevScore2 = d.score2;
+
+    // Sub detection
+    if (d.subTrigger && d.subTrigger !== lastSubTrigger) {
+      lastSubTrigger = d.subTrigger;
+      triggerSub(d.subOutNum, d.subOutName, d.subOutPosition || '', d.subInNum, d.subInName, d.subInPosition || '');
+    }
+
+    // Card detection
+    if (d.cardTrigger && d.cardTrigger !== lastCardTrigger) {
+      lastCardTrigger = d.cardTrigger;
+      triggerCard(d.cardType, d.cardTeamTarget === 'team1' ? d.team1 : d.team2);
+    }
+
+    // Scorebug
+    document.getElementById('team1-name').textContent = d.team1;
+    document.getElementById('team2-name').textContent = d.team2;
+    document.getElementById('score1').textContent = d.score1;
+    document.getElementById('score2').textContent = d.score2;
+    document.getElementById('timer').textContent = d.matchTimer;
+
+    // Phase pill
+    const pill = document.getElementById('phase-pill');
+    const labels = { '1ST':'1ST HALF','HT':'HALF TIME','2ND':'2ND HALF','FT':'FULL TIME','ET':'EXTRA TIME','PEN':'PENALTIES' };
+    pill.textContent = labels[d.matchPhase] || d.matchPhase;
+    pill.className = '';
+    if (d.matchPhase === 'HT') pill.classList.add('halftime');
+    else if (d.matchPhase === 'FT') pill.classList.add('fulltime');
+    else if (d.matchPhase === 'ET') pill.classList.add('et');
+    else if (d.matchPhase === 'PEN') pill.classList.add('pen');
+
+    // Stoppage badge
+    const sb = document.getElementById('stoppage-badge');
+    if (d.showStoppage && d.stoppageMinutes > 0) {
+      sb.textContent = `+${d.stoppageMinutes}`;
+      sb.style.display = 'inline-block';
+    } else {
+      sb.style.display = 'none';
+    }
+
+    // Card badges on scorebug
+    renderCards('t1-cards', d.t1Cards);
+    renderCards('t2-cards', d.t2Cards);
+
+    // Opacity
+    document.getElementById('scorebug-wrapper').style.opacity = d.scorebugOpacity ?? 1;
+
+    // Sponsor
+    const spBanner = document.getElementById('sponsor-banner');
+    if (d.showSponsor) {
+      document.getElementById('sponsor-text').textContent = d.sponsorText;
+      spBanner.classList.add('show');
+    } else {
+      spBanner.classList.remove('show');
+    }
+    spBanner.style.opacity = d.sponsorOpacity ?? 1;
+
+    // Stats board
+    document.getElementById('stats-t1-label').textContent = d.team1;
+    document.getElementById('stats-t2-label').textContent = d.team2;
+    document.getElementById('stat-poss1').textContent = d.poss1 + '%';
+    document.getElementById('stat-poss2').textContent = d.poss2 + '%';
+    document.getElementById('poss-bar').style.width = d.poss1 + '%';
+    document.getElementById('stat-shots1').textContent = d.shots1;
+    document.getElementById('stat-shots2').textContent = d.shots2;
+    document.getElementById('stat-fouls1').textContent = d.fouls1;
+    document.getElementById('stat-fouls2').textContent = d.fouls2;
+    document.getElementById('stat-corners1').textContent = d.corners1;
+    document.getElementById('stat-corners2').textContent = d.corners2;
+
+    const statsBoard = document.getElementById('stats-board');
+    if (d.showStats) statsBoard.classList.add('show');
+    else statsBoard.classList.remove('show');
+  };
+
+  ws.onclose = () => {
+    // Try to reconnect after 3s
+    setTimeout(() => location.reload(), 3000);
+  };
+
+  function triggerGoal(teamName, scorerName, position) {
+    document.getElementById('goal-team-name').textContent = scorerName || teamName;
+    const posEl = document.getElementById('goal-scorer-pos');
+    posEl.textContent = position || '';
+    posEl.style.display = position ? 'inline-block' : 'none';
+    const el = document.getElementById('goal-banner');
+    el.classList.remove('animate-goal');
+    void el.offsetWidth;
+    el.classList.add('animate-goal');
+  }
+
+  function triggerSub(outNum, outName, outPos, inNum, inName, inPos) {
+    document.getElementById('sub-out-num').textContent = outNum;
+    document.getElementById('sub-out-name').textContent = outName;
+    const outPosEl = document.getElementById('sub-out-pos');
+    outPosEl.textContent = outPos || '';
+    outPosEl.style.display = outPos ? 'inline-block' : 'none';
+    document.getElementById('sub-in-num').textContent = inNum;
+    document.getElementById('sub-in-name').textContent = inName;
+    const inPosEl = document.getElementById('sub-in-pos');
+    inPosEl.textContent = inPos || '';
+    inPosEl.style.display = inPos ? 'inline-block' : 'none';
+    const el = document.getElementById('sub-banner');
+    el.classList.remove('animate-sub');
+    void el.offsetWidth;
+    el.classList.add('animate-sub');
+  }
+
+  function triggerCard(type, teamName) {
+    const visual = document.getElementById('card-visual');
+    const border = document.getElementById('card-banner-border');
+    const typeLabel = document.getElementById('card-type-label');
+    visual.className = `card-visual ${type}`;
+    border.style.background = type === 'yellow' ? '#f59e0b' : '#ef4444';
+    typeLabel.textContent = type === 'yellow' ? 'Yellow Card' : 'Red Card';
+    document.getElementById('card-team-name').textContent = teamName;
+    const el = document.getElementById('card-banner');
+    el.classList.remove('animate-card');
+    void el.offsetWidth;
+    el.classList.add('animate-card');
+  }
+
+  function renderCards(containerId, cardStr) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = '';
+    if (!cardStr) return;
+    cardStr.split(',').forEach(c => {
+      c = c.trim();
+      if (!c) return;
+      const pip = document.createElement('span');
+      pip.className = `card-pip ${c}`;
+      container.appendChild(pip);
+    });
+  }
+</script>
+</body>
+</html>
