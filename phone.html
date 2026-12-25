@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Match phone</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; background: #0d1117; color: #f0f3f6; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 0 0 8px; text-align: center; overflow-wrap: anywhere; }
+  .msg { padding: 10px; border-radius: 8px; margin-bottom: 8px; font-weight: 700; }
+  #offline { background: #b42318; }
+  #failed { background: #b54708; }
+  #note { background: #30363d; }
+  button { font: inherit; font-weight: 700; color: inherit; background: #21262d; border: 2px solid #444c56;
+           border-radius: 12px; touch-action: manipulation; }
+  button:active { transform: scale(.97); }
+  [hidden] { display: none !important; }
+  .poss button { display: block; width: 100%; min-height: 26vh; margin-bottom: 10px; font-size: 26px; }
+  .poss button#out { min-height: 14vh; }
+  .poss button.on { background: #1f6feb; border-color: #79c0ff; }
+  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row { margin-bottom: 12px; text-align: center; }
+  .row .plus { width: 100%; min-height: 72px; font-size: 18px; background: #1a7f37; border-color: #3fb950; }
+  .row .val { font-size: 26px; font-weight: 800; }
+  .row .minus { min-width: 64px; min-height: 40px; margin-left: 12px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<div class="msg" id="offline" role="alert" hidden>OFFLINE - values may be out of date</div>
+<div class="msg" id="failed" role="alert" hidden></div>
+<div class="msg" id="note" hidden></div>
+
+<div class="poss" id="possession" hidden>
+  <button id="h1" data-holder="1"></button>
+  <button id="h2" data-holder="2"></button>
+  <button id="out" data-holder="0">Ball out</button>
+</div>
+<div class="teams" id="stats" hidden></div>
+
+<script>
+  const mode = location.pathname.endsWith('/possession') ? 'possession' : 'stats';
+  const key = new URLSearchParams(location.search).get('key') || '';
+  const STATS = [['shot', 'Shot'], ['onTarget', 'Shot on target'], ['foul', 'Foul'], ['corner', 'Corner']];
+  const el = (id) => document.getElementById(id);
+  const POLL_MS = 3000; // tunnels limit the number of requests
+  const STALE_MS = 8000; // two polls missed
+  const DOUBLE_PRESS_MS = 600;
+  const ATTEMPTS = 3;
+  const client = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  let sequence = 0;
+  let latestPossessionAt = 0;
+  let tapsDone = 0;
+  let pollTimer;
+  let staleTimer;
+  let polling = false;
+
+  el('title').textContent = mode === 'possession' ? 'Possession' : 'Match stats';
+  el(mode).hidden = false;
+
+  function note(text) {
+    el('note').textContent = text;
+    el('note').hidden = !text;
+  }
+
+  async function api(path, body) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 4000);
+    try {
+      const res = await fetch(`${path}?key=${encodeURIComponent(key)}`, {
+        method: body ? 'POST' : 'GET',
+        headers: {},
+        body: body && JSON.stringify(body),
+        cache: 'no-store',
+        signal: abort.signal,
+      });
+      return { status: res.status, data: await res.json() };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function value(s, stat, team) {
+    const n = (k) => Number(s[k]) || 0;
+    if (stat === 'shot') return Math.max(n(`shotsTotal${team}`), n(`shots${team}`));
+    if (stat === 'onTarget') return n(`shots${team}`);
+    return n(`${stat}s${team}`);
+  }
+
+  function render({ status, data }) {
+    if (status === 401) return note('Wrong key. Ask for a new link.');
+    if (status !== 200) return note(data.error || 'Server error');
+    const name = (team) => data[`team${team}`] || (team === 1 ? 'HOME' : 'AWAY');
+    if (mode === 'possession') {
+      for (const team of [1, 2]) {
+        el(`h${team}`).textContent = `${name(team)} has ball (${data[`poss${team}`] ?? 50}%)`;
+      }
+      for (const id of ['h1', 'h2', 'out']) {
+        el(id).classList.toggle('on', Number(el(id).dataset.holder) === data.holder);
+      }
+      note(data.clockRunning ? '' : 'Match clock is stopped: possession is not counting.');
+    } else {
+      note('');
+      for (const team of [1, 2]) {
+        el(`name${team}`).textContent = name(team);
+        for (const [stat] of STATS) el(`${stat}${team}`).textContent = value(data, stat, team);
+      }
+    }
+  }
+
+  // Any answer proves the link is up; silence for STALE_MS shows the banner.
+  function heard() {
+    el('offline').hidden = true;
+    clearTimeout(staleTimer);
+    staleTimer = setTimeout(() => { el('offline').hidden = false; }, STALE_MS);
+  }
+
+  // Retries resend the same id, so the server applies the tap at most once.
+  async function tap(op, label) {
+    op.id = `${client}-${++sequence}`;
+    if (op.type === 'possession') {
+      op.client = client;
+      op.at = latestPossessionAt = Math.max(Date.now(), latestPossessionAt + 1);
+    }
+    for (let attempt = 1; ; attempt++) {
+      let result;
+      try {
+        result = await api('/api/op', op);
+      } catch (err) {
+        result = null;
+      }
+      if (result && result.status === 200) {
+        tapsDone++;
+        el('failed').hidden = true;
+        heard();
+        return render(result);
+      }
+      if (op.type === 'possession' && op.at < latestPossessionAt) return; // replaced by a newer tap
+      const retry = !result || result.status === 429 || result.status >= 500;
+      if (!retry || attempt === ATTEMPTS) break;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+    el('failed').textContent = `NOT CONFIRMED: ${label}. Check the value and tap again if needed.`;
+    el('failed').hidden = false;
+    if (navigator.vibrate) navigator.vibrate(300);
+  }
+
+  async function poll() {
+    clearTimeout(pollTimer);
+    if (document.hidden || polling) return;
+    polling = true;
+    const started = Date.now();
+    const before = tapsDone;
+    try {
+      const result = await api('/api/state');
+      heard();
+      if (before === tapsDone) render(result); // a tap answer is newer than this poll
+    } catch (err) {
+      // the stale timer shows the offline banner
+    }
+    polling = false;
+    // Measured from the start of this poll, so a slow link does not stretch the interval.
+    if (!document.hidden) pollTimer = setTimeout(poll, Math.max(500, POLL_MS - (Date.now() - started)));
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(pollTimer);
+    else poll();
+  });
+
+  // Ignores an accidental second press of the same button.
+  function onPress(b, action) {
+    let last = 0;
+    b.onclick = () => {
+      if (Date.now() - last < DOUBLE_PRESS_MS) return;
+      last = Date.now();
+      action();
+    };
+  }
+
+  function button(parent, text, className, onClick) {
+    const b = parent.appendChild(document.createElement('button'));
+    b.textContent = text;
+    b.className = className;
+    onPress(b, onClick);
+    return b;
+  }
+
+  if (mode === 'possession') {
+    for (const b of el('possession').children) {
+      onPress(b, () => tap({ type: 'possession', holder: Number(b.dataset.holder) }, b.textContent));
+    }
+  } else {
+    for (const team of [1, 2]) {
+      const column = el('stats').appendChild(document.createElement('div'));
+      column.appendChild(document.createElement('h2')).id = `name${team}`;
+      for (const [stat, label] of STATS) {
+        const row = column.appendChild(document.createElement('div'));
+        row.className = 'row';
+        const send = (delta) => () =>
+          tap({ type: 'stat', stat, team, delta }, `${label} ${delta > 0 ? '+1' : '-1'} ${el(`name${team}`).textContent}`);
+        button(row, `${label} +1`, 'plus', send(1));
+        const value = row.appendChild(document.createElement('span'));
+        value.className = 'val';
+        value.id = `${stat}${team}`;
+        value.textContent = '-';
+        button(row, '-1', 'minus', send(-1));
+      }
+    }
+  }
+  staleTimer = setTimeout(() => { el('offline').hidden = false; }, STALE_MS);
+  poll();
+</script>
+</body>
+</html>

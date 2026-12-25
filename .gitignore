@@ -2,3 +2,9 @@ node_modules/
 .playwright-mcp/
 package-lock.json
 *.log
+graphify-out/
+state.json
+state.json.tmp
+.env
+phone-keys.json
+bin/

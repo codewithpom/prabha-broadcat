@@ -275,7 +275,8 @@
   .inline-row .form-group.narrow { flex: 0 0 70px; }
 </style>
 </head>
-<body>
+<!-- inert until the first server message: nothing is clickable before sync -->
+<body inert>
 
 <!-- ─── PAGE HEADER ───────────────────────────────────────────── -->
 <div class="page-header">
@@ -563,13 +564,14 @@
 
 <script>
   // ─── STATE ─────────────────────────────────────────────────────
-  let seconds = 0;
   let timerInterval = null;
+  let hasState = false; // true once an operator acted or state was restored
   let state = {
     team1: 'SJC', team2: 'DPS',
     score1: 0, score2: 0,
     matchTimer: '00:00',
     matchPhase: '1ST',
+    clockSeconds: 0, clockRunning: false, clockUpdatedAt: 0,
     stoppageMinutes: 0, showStoppage: false,
     // Goals
     goalScorer: '', goalTeam: 'team1', goalTrigger: 0,
@@ -590,16 +592,48 @@
     poss1: 50, poss2: 50,
     goalScorerPosition: '',
     subOutPosition: '', subInPosition: '',
+    editedAt: 0, // last operator action
   };
+  state.sponsorText = document.getElementById('sponsor-text').defaultValue;
+
+  // Banner triggers as last delivered to (or received from) the server.
+  const delivered = { goalTrigger: 0, subTrigger: 0, cardTrigger: 0 };
+  function markDelivered() {
+    for (const k in delivered) delivered[k] = state[k] || 0;
+  }
 
   // ─── WEBSOCKET ─────────────────────────────────────────────────
   let ws;
   function connect() {
-    ws = new WebSocket('ws://localhost:8080');
+    ws = new WebSocket('ws://127.0.0.1:8080');
     ws.onopen = () => {
       document.getElementById('ws-dot').className = 'ws-dot connected';
       document.getElementById('ws-label').textContent = 'Live';
-      send();
+    };
+    ws.onmessage = (e) => {
+      let data;
+      try { data = JSON.parse(e.data); } catch (err) { return; }
+      if (!data || typeof data !== 'object') return;
+      document.body.removeAttribute('inert');
+      const replay = !!data.replay;
+      const empty = !!data.empty;
+      const fresh = !!data.fresh;
+      delete data.replay;
+      delete data.empty;
+      delete data.fresh;
+      // Server discarded the saved match: an open tab with its own state reloads
+      // rather than resending the old match.
+      if (replay && empty && fresh && hasState) { location.reload(); return; }
+      if (replay && hasState && (empty || state.editedAt > (data.editedAt || 0))) return resend();
+      if (empty) return;
+      const prev = hasState ? { ...state } : null;
+      Object.assign(state, data);
+      hasState = true;
+      markDelivered();
+      const storedTimer = state.matchTimer;
+      restoreUI(prev);
+      // Only a replay is corrected; answering a live message would echo it.
+      if (replay && state.matchTimer !== storedTimer) push();
     };
     ws.onclose = () => {
       document.getElementById('ws-dot').className = 'ws-dot';
@@ -610,10 +644,53 @@
   }
   connect();
 
+  // Give the server our own state back.
+  function resend() {
+    ws.send(JSON.stringify({ ...state, ...delivered, replay: true }));
+    // A banner fired while offline: send it live so it plays.
+    if (Object.keys(delivered).some(k => state[k] !== delivered[k])) push();
+  }
+
+  // Operator actions only; clock ticks and syncing use push().
   function send() {
+    hasState = true;
+    state.editedAt = Date.now();
+    push();
+  }
+
+  function push() {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(state));
+      markDelivered();
     }
+  }
+
+  // ─── RESTORE ───────────────────────────────────────────────────
+  // prev: state before adopting, so unchanged fields keep what is being typed.
+  function restoreUI(prev) {
+    const el = id => document.getElementById(id);
+    const changed = k => !prev || prev[k] !== state[k];
+    if (changed('team1')) el('t1').value = state.team1;
+    if (changed('team2')) el('t2').value = state.team2;
+    el('t1-label').textContent = state.team1;
+    el('t2-label').textContent = state.team2;
+    el('score1-disp').textContent = state.score1;
+    el('score2-disp').textContent = state.score2;
+    updateCardTally();
+    showPhase(state.matchPhase);
+    updateClock();
+    syncInterval();
+    refreshBtn();
+    if (changed('stoppageMinutes')) el('stoppageMins').value = String(state.stoppageMinutes);
+    ['shots1','shots2','fouls1','fouls2','corners1','corners2'].forEach(k => el(`d-${k}`).textContent = state[k]);
+    el('poss-slider').value = state.poss1;
+    el('d-poss1').textContent = state.poss1 + '%';
+    el('d-poss2').textContent = state.poss2 + '%';
+    el('fade-scorebug').value = state.scorebugOpacity;
+    el('fade-scorebug-val').textContent = Math.round(state.scorebugOpacity * 100) + '%';
+    el('fade-sponsor').value = state.sponsorOpacity;
+    el('fade-sponsor-val').textContent = Math.round(state.sponsorOpacity * 100) + '%';
+    if (changed('sponsorText')) el('sponsor-text').value = state.sponsorText;
   }
 
   // ─── TEAMS ─────────────────────────────────────────────────────
@@ -635,13 +712,18 @@
       state.goalScorer          = document.getElementById('goal-scorer').value.trim();
       state.goalScorerPosition  = document.getElementById('goal-scorer-pos').value;
       state.goalTrigger         = Date.now();
+      document.getElementById('goal-scorer').value = '';
+      document.getElementById('goal-scorer-pos').value = '';
     }
     send();
   }
 
   function replayGoal() {
-    state.goalScorer         = document.getElementById('goal-scorer').value.trim();
-    state.goalScorerPosition = document.getElementById('goal-scorer-pos').value;
+    const name = document.getElementById('goal-scorer').value.trim();
+    if (name) {
+      state.goalScorer         = name;
+      state.goalScorerPosition = document.getElementById('goal-scorer-pos').value;
+    }
     state.goalTrigger        = Date.now();
     send();
   }
@@ -649,23 +731,76 @@
   // ─── PHASE & CLOCK ─────────────────────────────────────────────
   const phaseClasses = { '1ST':'active','HT':'active-ht','2ND':'active','FT':'active-ft','ET':'active-et','PEN':'active-pen' };
 
-  function setPhase(phase) {
-    state.matchPhase = phase;
+  function clockNow() {
+    if (!state.clockRunning) return state.clockSeconds;
+    return state.clockSeconds + Math.floor((Date.now() - state.clockUpdatedAt) / 1000);
+  }
+
+  function setClock(secs, running) {
+    state.clockSeconds = secs;
+    state.clockRunning = running;
+    state.clockUpdatedAt = Date.now();
+    syncInterval();
+  }
+
+  function syncInterval() {
+    if (!state.clockRunning) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    } else if (!timerInterval) {
+      timerInterval = setInterval(() => {
+        const prev = state.matchTimer;
+        updateClock();
+        if (state.matchTimer !== prev) push();
+      }, 500);
+    }
+  }
+
+  function showPhase(phase) {
     document.querySelectorAll('.phase-btn').forEach(b => b.className = 'phase-btn');
     document.getElementById(`p-${phase}`).classList.add(phaseClasses[phase] || 'active');
+  }
 
-    if (phase === '1ST') { seconds = 0; }
-    else if (phase === 'HT') { clearInterval(timerInterval); timerInterval = null; btnLabel('Halftime'); seconds = 2700; }
-    else if (phase === '2ND') { seconds = 2700; }
-    else if (phase === 'FT') { clearInterval(timerInterval); timerInterval = null; btnLabel('Start Match'); seconds = 5400; state.showStoppage = false; }
-    else if (phase === 'ET') { seconds = 5400; }
-    else if (phase === 'PEN') { clearInterval(timerInterval); timerInterval = null; btnLabel('Start Match'); }
+  function changePhase(phase, secs, running) {
+    state.matchPhase = phase;
+    state.showStoppage = false;
+    state.stoppageMinutes = 0;
+    document.getElementById('stoppageMins').value = '0';
+    showPhase(phase);
+    setClock(secs, running);
     updateClock();
+    refreshBtn();
+    send();
+  }
+
+  function setPhase(phase) {
+    if (phase === state.matchPhase) return;
+    let secs = clockNow();
+    let running = state.clockRunning;
+    if (phase === 'HT') { secs = 2700; running = false; }
+    else if (phase === '2ND') { secs = 2700; }
+    else if (phase === 'FT') { secs = 5400; running = false; }
+    else if (phase === 'ET') { secs = 5400; }
+    else if (phase === 'PEN') {
+      const cap = { '1ST': 2700, '2ND': 5400, 'FT': 5400 }[state.matchPhase];
+      if (cap) secs = Math.min(secs, cap);
+      running = false;
+    }
+    changePhase(phase, secs, running);
   }
 
   function btnLabel(txt) { document.getElementById('timer-btn').textContent = txt; }
 
+  function refreshBtn() {
+    const phase = state.matchPhase;
+    if (state.clockRunning) btnLabel('Pause Match');
+    else if (phase === 'HT') btnLabel('Halftime');
+    else if (phase === 'FT' || phase === 'PEN' || clockNow() === 0) btnLabel('Start Match');
+    else btnLabel('Resume Match');
+  }
+
   function updateClock() {
+    const seconds = clockNow();
     const m = Math.floor(seconds / 60);
     const s = seconds % 60;
     let ts = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
@@ -675,26 +810,18 @@
     else if (state.matchPhase === 'FT')  ts = '90:00';
     state.matchTimer = ts;
     document.getElementById('time-display').textContent = ts;
-    send();
   }
 
   function toggleTimer() {
-    if (timerInterval) {
-      clearInterval(timerInterval);
-      timerInterval = null;
-      btnLabel('Resume Match');
-    } else {
-      if (state.matchPhase === 'HT' || state.matchPhase === 'FT' || state.matchPhase === 'PEN') return;
-      btnLabel('Pause Match');
-      timerInterval = setInterval(() => { seconds++; updateClock(); }, 1000);
-    }
+    if (!state.clockRunning && ['HT','FT','PEN'].includes(state.matchPhase)) return;
+    setClock(clockNow(), !state.clockRunning);
+    updateClock();
+    refreshBtn();
+    send();
   }
 
   function resetTimer() {
-    clearInterval(timerInterval);
-    timerInterval = null;
-    setPhase('1ST');
-    btnLabel('Start Match');
+    changePhase('1ST', 0, false);
   }
 
   function applyStoppage() {
@@ -782,7 +909,8 @@
   }
 
   // ─── INIT ──────────────────────────────────────────────────────
-  window.onload = () => { updateTeams(); updateCardTally(); };
+  // Init must not send: it would overwrite the server's stored state.
+  window.onload = () => { updateCardTally(); };
 </script>
 </body>
 </html>

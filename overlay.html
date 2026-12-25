@@ -187,9 +187,9 @@
   .animate-goal { animation: popGoal 7s cubic-bezier(0.19,1,0.22,1) forwards; }
   @keyframes popGoal {
     0%   { bottom: -200px; opacity: 0; visibility: visible; transform: translateX(-50%) scale(0.85); }
-    8%   { bottom: 80px; opacity: 1; transform: translateX(-50%) scale(1.04); }
-    12%  { bottom: 70px; transform: translateX(-50%) scale(1); }
-    85%  { bottom: 70px; opacity: 1; transform: translateX(-50%) scale(1); }
+    8%   { bottom: calc(80px + var(--lift, 0px)); opacity: 1; transform: translateX(-50%) scale(1.04); }
+    12%  { bottom: calc(70px + var(--lift, 0px)); transform: translateX(-50%) scale(1); }
+    85%  { bottom: calc(70px + var(--lift, 0px)); opacity: 1; transform: translateX(-50%) scale(1); }
     100% { bottom: -200px; opacity: 0; transform: translateX(-50%) scale(0.9); visibility: hidden; }
   }
 
@@ -308,8 +308,8 @@
   /* ─── SHARED POPUP ANIMATION ────────────────────────────────── */
   @keyframes popBanner {
     0%   { bottom: -200px; opacity: 0; visibility: visible; }
-    7%   { bottom: 70px; opacity: 1; }
-    93%  { bottom: 70px; opacity: 1; }
+    7%   { bottom: calc(70px + var(--lift, 0px)); opacity: 1; }
+    93%  { bottom: calc(70px + var(--lift, 0px)); opacity: 1; }
     100% { bottom: -200px; opacity: 0; visibility: hidden; }
   }
 
@@ -459,6 +459,11 @@
     <div class="stat-val away" id="stat-poss2" style="text-align:right">50%</div>
   </div>
   <div class="stats-row">
+    <div class="stat-val home" id="stat-total1">0</div>
+    <div class="stat-label">Total Shots</div>
+    <div class="stat-val away" id="stat-total2">0</div>
+  </div>
+  <div class="stats-row">
     <div class="stat-val home" id="stat-shots1">0</div>
     <div class="stat-label">Shots on Target</div>
     <div class="stat-val away" id="stat-shots2">0</div>
@@ -525,37 +530,48 @@
 </div>
 
 <script>
-  const ws = new WebSocket('ws://localhost:8080');
+  const ws = new WebSocket('ws://127.0.0.1:8080');
   let prevScore1 = 0, prevScore2 = 0;
   let lastSubTrigger = 0, lastCardTrigger = 0, lastGoalTrigger = 0;
 
   ws.onmessage = ({ data }) => {
     const d = JSON.parse(data);
+    if (d.empty === true) return;
 
-    // Goal detection — explicit trigger takes priority (carries scorer name)
-    const goalTriggerFired = d.goalTrigger && d.goalTrigger !== lastGoalTrigger;
-    if (goalTriggerFired) {
-      lastGoalTrigger = d.goalTrigger;
-      const teamName = d.goalTeam === 'team1' ? d.team1 : d.team2;
-      triggerGoal(teamName, d.goalScorer || '', d.goalScorerPosition || '');
-    } else if (d.score1 > prevScore1) {
-      triggerGoal(d.team1, '', '');
-    } else if (d.score2 > prevScore2) {
-      triggerGoal(d.team2, '', '');
-    }
-    prevScore1 = d.score1;
-    prevScore2 = d.score2;
+    if (d.replay === true) {
+      // Replayed state: render as normal below, but fire no banners.
+      // Record the current triggers/scores as already seen so only genuinely new events fire later.
+      lastGoalTrigger = d.goalTrigger || 0;
+      lastSubTrigger = d.subTrigger || 0;
+      lastCardTrigger = d.cardTrigger || 0;
+      prevScore1 = d.score1;
+      prevScore2 = d.score2;
+    } else {
+      // Goal detection — explicit trigger takes priority (carries scorer name)
+      const goalTriggerFired = d.goalTrigger && d.goalTrigger !== lastGoalTrigger;
+      if (goalTriggerFired) {
+        lastGoalTrigger = d.goalTrigger;
+        const teamName = d.goalTeam === 'team1' ? d.team1 : d.team2;
+        triggerGoal(teamName, d.goalScorer || '', d.goalScorerPosition || '');
+      } else if (d.score1 > prevScore1) {
+        triggerGoal(d.team1, '', '');
+      } else if (d.score2 > prevScore2) {
+        triggerGoal(d.team2, '', '');
+      }
+      prevScore1 = d.score1;
+      prevScore2 = d.score2;
 
-    // Sub detection
-    if (d.subTrigger && d.subTrigger !== lastSubTrigger) {
-      lastSubTrigger = d.subTrigger;
-      triggerSub(d.subOutNum, d.subOutName, d.subOutPosition || '', d.subInNum, d.subInName, d.subInPosition || '');
-    }
+      // Sub detection
+      if (d.subTrigger && d.subTrigger !== lastSubTrigger) {
+        lastSubTrigger = d.subTrigger;
+        triggerSub(d.subOutNum, d.subOutName, d.subOutPosition || '', d.subInNum, d.subInName, d.subInPosition || '');
+      }
 
-    // Card detection
-    if (d.cardTrigger && d.cardTrigger !== lastCardTrigger) {
-      lastCardTrigger = d.cardTrigger;
-      triggerCard(d.cardType, d.cardTeamTarget === 'team1' ? d.team1 : d.team2);
+      // Card detection
+      if (d.cardTrigger && d.cardTrigger !== lastCardTrigger) {
+        lastCardTrigger = d.cardTrigger;
+        triggerCard(d.cardType, d.cardTeamTarget === 'team1' ? d.team1 : d.team2);
+      }
     }
 
     // Scorebug
@@ -607,6 +623,8 @@
     document.getElementById('stat-poss1').textContent = d.poss1 + '%';
     document.getElementById('stat-poss2').textContent = d.poss2 + '%';
     document.getElementById('poss-bar').style.width = d.poss1 + '%';
+    document.getElementById('stat-total1').textContent = d.shotsTotal1 ?? d.shots1 ?? 0;
+    document.getElementById('stat-total2').textContent = d.shotsTotal2 ?? d.shots2 ?? 0;
     document.getElementById('stat-shots1').textContent = d.shots1;
     document.getElementById('stat-shots2').textContent = d.shots2;
     document.getElementById('stat-fouls1').textContent = d.fouls1;
@@ -624,15 +642,54 @@
     setTimeout(() => location.reload(), 3000);
   };
 
+  // ─── Banner stacking: banners never overlap; each fired banner takes the lowest free slot ───
+  const BANNER_GAP = 16;
+  const activeBanners = []; // { el, h, lift }
+
+  function claimLift(el, h) {
+    const existing = activeBanners.find(s => s.el === el);
+    if (existing) return existing.lift; // re-fire keeps its spot
+    const candidates = [0, ...activeBanners.map(s => s.lift + s.h + BANNER_GAP)].sort((a, b) => a - b);
+    for (const c of candidates) {
+      const clash = activeBanners.some(s => c < s.lift + s.h + BANNER_GAP && s.lift < c + h + BANNER_GAP);
+      if (!clash) {
+        activeBanners.push({ el, h, lift: c });
+        return c;
+      }
+    }
+    return 0; // unreachable: the last candidate is always free
+  }
+
+  function releaseBanner(el, cls) {
+    el.classList.remove(cls);
+    el.style.removeProperty('--lift');
+    const i = activeBanners.findIndex(s => s.el === el);
+    if (i >= 0) activeBanners.splice(i, 1);
+  }
+
+  function fireBanner(el, cls, h) {
+    const lift = claimLift(el, h);
+    el.style.setProperty('--lift', lift + 'px');
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
+  [['goal-banner', 'animate-goal'], ['sub-banner', 'animate-sub'], ['card-banner', 'animate-card']].forEach(([id, cls]) => {
+    const el = document.getElementById(id);
+    el.addEventListener('animationend', e => {
+      // ignore events bubbling from children or pseudo-elements (e.g. the infinite shine sweep)
+      if (e.target !== el || !['popGoal', 'popBanner'].includes(e.animationName)) return;
+      if (el.classList.contains(cls)) releaseBanner(el, cls);
+    });
+  });
+
   function triggerGoal(teamName, scorerName, position) {
     document.getElementById('goal-team-name').textContent = scorerName || teamName;
     const posEl = document.getElementById('goal-scorer-pos');
     posEl.textContent = position || '';
     posEl.style.display = position ? 'inline-block' : 'none';
-    const el = document.getElementById('goal-banner');
-    el.classList.remove('animate-goal');
-    void el.offsetWidth;
-    el.classList.add('animate-goal');
+    fireBanner(document.getElementById('goal-banner'), 'animate-goal', 130);
   }
 
   function triggerSub(outNum, outName, outPos, inNum, inName, inPos) {
@@ -646,10 +703,7 @@
     const inPosEl = document.getElementById('sub-in-pos');
     inPosEl.textContent = inPos || '';
     inPosEl.style.display = inPos ? 'inline-block' : 'none';
-    const el = document.getElementById('sub-banner');
-    el.classList.remove('animate-sub');
-    void el.offsetWidth;
-    el.classList.add('animate-sub');
+    fireBanner(document.getElementById('sub-banner'), 'animate-sub', 120);
   }
 
   function triggerCard(type, teamName) {
@@ -660,10 +714,7 @@
     border.style.background = type === 'yellow' ? '#f59e0b' : '#ef4444';
     typeLabel.textContent = type === 'yellow' ? 'Yellow Card' : 'Red Card';
     document.getElementById('card-team-name').textContent = teamName;
-    const el = document.getElementById('card-banner');
-    el.classList.remove('animate-card');
-    void el.offsetWidth;
-    el.classList.add('animate-card');
+    fireBanner(document.getElementById('card-banner'), 'animate-card', 110);
   }
 
   function renderCards(containerId, cardStr) {
