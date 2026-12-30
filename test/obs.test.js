@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
-const { streamControl, chooseCamera, largestMode, configure } = require('../obs');
+const { streamControl, streamTarget, chooseCamera, largestMode, configure } = require('../obs');
 const { loadPage } = require('./harness');
 
 const sha = (t) => crypto.createHash('sha256').update(t).digest('base64');
@@ -25,14 +25,22 @@ async function fakeObs(t, key) {
   return { calls, config: { port: wss.address().port, password: 'pw' } };
 }
 
-test('going live starts the stream only when a stream key is set', async (t) => {
+test('going live starts the stream only when the destination is set up', async (t) => {
   const bare = await fakeObs(t, '');
-  assert.match((await streamControl('start', bare.config)).error, /stream key/);
+  assert.match((await streamControl('start', bare.config, streamTarget('youtube', {}))).error, /YOUTUBE_STREAM_KEY/);
   assert.ok(!bare.calls.includes('StartStream'));
-  const ready = await fakeObs(t, 'k');
-  assert.deepEqual(await streamControl('start', ready.config), { streaming: true });
-  assert.ok(ready.calls.includes('StartStream'));
+  const ready = await fakeObs(t, '');
+  assert.deepEqual(await streamControl('start', ready.config, streamTarget('test', {})), { streaming: true });
+  assert.deepEqual(ready.calls.slice(-2), ['SetStreamServiceSettings', 'StartStream']);
   assert.equal((await streamControl('status', { port: 1, password: '' })).error, 'OBS is not running');
+});
+
+test('each destination takes its address and key from .env', () => {
+  const env = { YOUTUBE_STREAM_KEY: 'y', FACEBOOK_STREAM_KEY: 'f', TWITCH_STREAM_KEY: 't', CUSTOM_RTMP_URL: 'rtmp://example.test/app', CUSTOM_RTMP_KEY: 'c' };
+  assert.deepEqual(['youtube', 'facebook', 'twitch', 'custom'].map((n) => streamTarget(n, env).key), ['y', 'f', 't', 'c']);
+  assert.match(streamTarget('facebook', {}).error, /FACEBOOK_STREAM_KEY/);
+  assert.match(streamTarget('custom', { CUSTOM_RTMP_URL: 'http://x' }).error, /CUSTOM_RTMP_URL/);
+  assert.match(streamTarget('constructor', env).error, /Pick/);
 });
 
 test('the camera choice skips virtual cameras and honours CAMERA', () => {
@@ -51,7 +59,7 @@ test('the Go live button needs two clicks', async () => {
   p.w.toggleLive();
   assert.equal(p.socket.sent.length, 0);
   p.w.toggleLive();
-  assert.deepEqual(p.socket.sent, [{ type: 'obs', action: 'start', token: 'tok' }]);
+  assert.deepEqual(p.socket.sent, [{ type: 'obs', action: 'start', token: 'tok', target: 'test' }]);
 });
 
 test('a camera picked inside OBS is kept on the next launch', async () => {

@@ -60,17 +60,41 @@ function connectObs({ port, password }) {
   });
 }
 
+// Where "Go live" can send the stream. Keys and addresses come from .env.
+const TARGETS = {
+  youtube: { server: 'rtmps://a.rtmps.youtube.com:443/live2', key: 'YOUTUBE_STREAM_KEY' },
+  facebook: { server: 'rtmps://live-api-s.facebook.com:443/rtmp/', key: 'FACEBOOK_STREAM_KEY' },
+  twitch: { server: 'rtmp://live.twitch.tv/app', key: 'TWITCH_STREAM_KEY' },
+  custom: {},
+  test: {}, // the receiver on this laptop, for watching on the same network
+};
+
+// The stream settings for a destination, or what is missing from .env.
+function streamTarget(name, env) {
+  if (!Object.hasOwn(TARGETS, name)) return { error: 'Pick where to stream to.' };
+  if (name === 'test') return { server: 'rtmp://127.0.0.1:1935', key: 'preview' };
+  if (name === 'custom') {
+    const server = env.CUSTOM_RTMP_URL;
+    if (!/^(rtmps?|srt):\/\//i.test(server || '')) return { error: 'Add CUSTOM_RTMP_URL (rtmp://…) to .env.' };
+    return { server, key: env.CUSTOM_RTMP_KEY || '' };
+  }
+  const { server, key } = TARGETS[name];
+  if (!env[key]) return { error: `Add ${key} to .env.` };
+  return { server, key: env[key] };
+}
+
 // status | start | stop, for the dashboard. Returns { streaming, error? }.
-async function streamControl(action, config) {
+async function streamControl(action, config, target) {
   let obs;
   try {
     obs = await connectObs(config);
     let { outputActive: streaming } = await obs.request('GetStreamStatus');
     if (action === 'start' && !streaming) {
-      const { streamServiceSettings } = await obs.request('GetStreamServiceSettings');
-      if (!streamServiceSettings || !streamServiceSettings.key) {
-        return { streaming, error: 'No stream key. Add YOUTUBE_STREAM_KEY to .env and run npm run match again.' };
-      }
+      if (target.error) return { streaming, error: target.error };
+      await obs.request('SetStreamServiceSettings', {
+        streamServiceType: 'rtmp_custom',
+        streamServiceSettings: { server: target.server, key: target.key },
+      });
       await obs.request('StartStream');
       streaming = true;
     } else if (action === 'stop' && streaming) {
@@ -105,9 +129,10 @@ function writeObsSettings(config) {
 
 function ensureConfig() {
   let config = readConfig();
-  if (!config) {
-    const random = () => crypto.randomBytes(18).toString('base64url');
-    config = { port: 4455, password: random(), token: random() };
+  const random = () => crypto.randomBytes(18).toString('base64url');
+  if (!config) config = { port: 4455, password: random(), token: random() };
+  if (!config.dronePath) {
+    config.dronePath = `drone-${crypto.randomBytes(3).toString('hex')}`;
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(config), { mode: 0o600 });
   }
   // The dashboard is a local file, so it can read this; a web page cannot.
@@ -168,8 +193,15 @@ function largestMode(names) {
 }
 
 async function configure(obs, env, log) {
-  await obs.request('SetVideoSettings', { fpsNumerator: 30, fpsDenominator: 1, baseWidth: 1920, baseHeight: 1080, outputWidth: 1280, outputHeight: 720 });
-  for (const [parameterName, parameterValue] of [['VBitrate', '4000'], ['RecFormat2', 'mkv']]) {
+  // OBS refuses video changes while it is recording or streaming, so only make real ones.
+  const video = { fpsNumerator: 30, fpsDenominator: 1, baseWidth: 1920, baseHeight: 1080, outputWidth: 1280, outputHeight: 720 };
+  const now = await obs.request('GetVideoSettings');
+  if (Object.entries(video).some(([key, value]) => now[key] !== value)) {
+    if ((await obs.request('GetReplayBufferStatus').catch(() => ({}))).outputActive) await obs.request('StopReplayBuffer');
+    await obs.request('SetVideoSettings', video);
+  }
+  // A keyframe every 2 seconds: YouTube asks for it, and a replay can only start on one.
+  for (const [parameterName, parameterValue] of [['VBitrate', '4000'], ['RecFormat2', 'mkv'], ['UseAdvanced', 'true'], ['x264Settings', 'keyint=60 min-keyint=60']]) {
     await obs.request('SetProfileParameter', { parameterCategory: 'SimpleOutput', parameterName, parameterValue });
   }
 
@@ -208,15 +240,6 @@ async function configure(obs, env, log) {
   const { desktop1 } = await obs.request('GetSpecialInputs');
   if (desktop1) await obs.request('SetInputMute', { inputName: desktop1, inputMuted: true });
 
-  if (env.YOUTUBE_STREAM_KEY) {
-    await obs.request('SetStreamServiceSettings', {
-      streamServiceType: 'rtmp_common',
-      streamServiceSettings: { service: 'YouTube - RTMPS', server: 'rtmps://a.rtmps.youtube.com:443/live2', key: env.YOUTUBE_STREAM_KEY },
-    });
-    log('YouTube stream key set. Press "Go live" on the dashboard when ready.');
-  } else {
-    log('No YOUTUBE_STREAM_KEY in .env, so going live is not set up yet.');
-  }
 }
 
 const portBusy = (port) => new Promise((resolve) => {
@@ -228,14 +251,25 @@ const portBusy = (port) => new Promise((resolve) => {
 async function main(args) {
   const envFile = process.env.BROADCAST_ENV_FILE || path.join(__dirname, '.env');
   if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
-  const obs = await openObs(ensureConfig());
+  // Required here: scenes.js itself builds on this file.
+  const { setupScenes, startReplayBuffer, droneUrls } = require('./scenes');
+  const { startReceiver, droneReady } = require('./drone');
+  const config = ensureConfig();
+  const obs = await openObs(config);
   try {
     await configure(obs, process.env, console.log);
+    await setupScenes(obs, { dronePath: config.dronePath, badge: path.join(__dirname, 'replay-badge.html'), mic: process.env.MIC });
+    await startReplayBuffer(obs).catch(() => console.log('Replay is not recording. Close OBS and run this again.'));
+    fs.mkdirSync(path.join(__dirname, 'videos'), { recursive: true });
   } finally {
     obs.close();
   }
   console.log('OBS is ready.');
   if (args.includes('--setup-only')) return;
+
+  if (await portBusy(1935)) console.log('The drone receiver is already running.');
+  else if (!startReceiver(config.dronePath)) console.log('Drone over Wi-Fi is off: MediaMTX is not installed (see the README).');
+  for (const url of droneUrls(config.dronePath)) console.log(`Drone app live stream address: ${url}`);
 
   if (await portBusy(Number(process.env.BROADCAST_PORT || 8080))) {
     console.log('The server is already running.');
@@ -248,7 +282,7 @@ async function main(args) {
   else console.log(`Open ${dashboard}`);
 }
 
-module.exports = { connectObs, streamControl, configure, chooseCamera, largestMode, readConfig, CONFIG_FILE };
+module.exports = { connectObs, streamControl, streamTarget, configure, chooseCamera, largestMode, readConfig, CONFIG_FILE };
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((err) => {

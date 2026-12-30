@@ -7,592 +7,323 @@
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
-    --accent: #f5c542;
-    --accent-dim: #d9a520;
-    --bg: #160305;
-    --panel: #26070b;
-    --panel-border: #4a1219;
-    --panel-hover: #31090f;
-    --text: #e6edf3;
-    --text-dim: #d3a3a8;
-    --red: #f85149;
-    --red-dim: #da3633;
-    --yellow: #e3b341;
-    --yellow-dim: #bb8a1c;
-    --green: #3fb950;
-    --green-dim: #2ea043;
-    --purple: #a371f7;
+    --gold: #f5c542; --bg: #120204; --panel: #220609; --raised: #32090f; --line: #4a1219;
+    --text: #f4eeee; --dim: #c7979d; --red: #e0233d; --green: #3fb950;
   }
-  body {
-    font-family: 'Inter', sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    padding: 24px;
-    min-height: 100vh;
-  }
+  body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 0 20px 40px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
 
-  /* ─── HEADER ─────────────────────────────────────────────────── */
-  .page-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 28px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--panel-border);
-  }
-  .page-title {
-    font-size: 22px; font-weight: 800;
-    letter-spacing: 1.5px; text-transform: uppercase;
-    color: var(--accent);
-  }
-  .ws-status {
-    display: flex; align-items: center; gap: 8px;
-    font-size: 12px; font-weight: 600; color: var(--text-dim);
-    text-transform: uppercase; letter-spacing: 1px;
-  }
-  .ws-dot {
-    width: 8px; height: 8px; border-radius: 50%;
-    background: var(--red);
-    animation: pulse 2s ease-in-out infinite;
-  }
+  /* 1. always visible: score, clock, connection, stream */
+  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 14px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .header { display: flex; align-items: center; gap: 24px; margin-bottom: 12px; }
+  .summary { display: flex; align-items: baseline; gap: 16px; flex: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
+  #sum-score { font-size: 28px; }
+  #sum-clock { font-size: 28px; color: var(--gold); }
+  .ws-status { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--dim); }
+  .ws-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
   .ws-dot.connected { background: var(--green); }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  #live-note, #air-note { font-size: 12px; font-weight: 600; color: var(--dim); }
 
-  /* ─── LAYOUT GRID ────────────────────────────────────────────── */
-  .grid-main { display: grid; grid-template-columns: 1fr 340px; gap: 20px; margin-bottom: 20px; }
-  .grid-row   { display: grid; gap: 20px; margin-bottom: 20px; }
-  .grid-row.col2 { grid-template-columns: 1fr 1fr; }
-  .grid-row.col3 { grid-template-columns: 1fr 1fr 1fr; }
+  /* 2. what the viewers see */
+  .air { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .air-cell { display: flex; flex-direction: column; gap: 6px; }
+  .air-btn {
+    height: 56px; border-radius: 8px; border: 2px solid var(--line); background: var(--raised); color: var(--text);
+    font: 800 16px 'Inter', sans-serif; text-transform: uppercase; letter-spacing: 1px; cursor: pointer;
+  }
+  .air-btn:hover { border-color: var(--gold); }
+  .air-btn.on { background: var(--red); border-color: #ff6b7f; }
+  .air-btn.on::before { content: '● '; }
+  .air-opts { display: flex; gap: 6px; }
+  .air-opts select { padding: 5px 8px; font-size: 12px; }
+  .air-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 12px; color: var(--dim); }
+  #air-note { color: var(--gold); }
+  #drone-signal.good { color: var(--green); }
+  #drone-url { user-select: all; }
+  #watch-urls { user-select: text; color: var(--green); flex-basis: 100%; }
+  #watch-urls:empty { display: none; }
 
-  /* ─── PANELS ─────────────────────────────────────────────────── */
-  .panel {
-    background: var(--panel);
-    border: 1px solid var(--panel-border);
-    border-radius: 10px;
-    padding: 20px 22px;
-  }
-  .panel-title {
-    font-size: 11px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 1.5px;
-    color: var(--accent);
-    margin-bottom: 16px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--panel-border);
-  }
+  /* 3. during play: score and clock */
+  .play { display: grid; grid-template-columns: 1fr 320px; gap: 16px; margin-bottom: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .panel-title { font-size: 12px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+  .score-row { display: grid; grid-template-columns: 90px 60px 1fr auto auto; align-items: center; gap: 12px; padding: 14px 0; }
+  .score-row + .score-row { border-top: 1px solid var(--line); }
+  .score-team-name { font-size: 22px; font-weight: 900; text-transform: uppercase; }
+  .score-val { font-size: 46px; font-weight: 900; color: var(--gold); text-align: center; font-variant-numeric: tabular-nums; }
+  .btn-goal { font-size: 17px; padding: 15px 30px; }
+  #time-display { font-size: 56px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
+  .phase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+  .phase-btn { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 9px 4px; cursor: pointer; text-align: center; }
+  .phase-btn.active, .phase-btn.active-ht, .phase-btn.active-ft, .phase-btn.active-et, .phase-btn.active-pen { background: var(--gold); color: #1c0306; border-color: var(--gold); }
 
-  /* ─── FORM ELEMENTS ──────────────────────────────────────────── */
-  .form-group { margin-bottom: 14px; }
-  label {
-    display: block;
-    font-size: 11px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 1px;
-    color: var(--text-dim);
-    margin-bottom: 6px;
-  }
-  input[type="text"], select {
-    width: 100%; padding: 9px 12px;
-    background: var(--bg);
-    border: 1px solid var(--panel-border);
-    border-radius: 6px;
-    color: var(--text);
-    font-family: 'Inter', sans-serif;
-    font-size: 14px;
-    transition: border-color 0.2s;
-  }
-  input[type="text"]:focus, select:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-  select option { background: var(--bg); }
+  /* 4. graphics, one at a time */
+  .tabs { display: flex; gap: 4px; }
+  .tab { background: none; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; color: var(--dim); font: 700 13px 'Inter', sans-serif; text-transform: uppercase; letter-spacing: 1px; padding: 11px 18px; cursor: pointer; }
+  .tab.active { background: var(--panel); border-color: var(--line); color: var(--gold); }
+  .tab-panel { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 0 10px 10px 10px; padding: 18px; margin-bottom: 16px; }
+  .tab-panel.active { display: block; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 
-  /* ─── BUTTONS ────────────────────────────────────────────────── */
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 9px 18px;
-    border: none; border-radius: 6px;
-    font-family: 'Inter', sans-serif;
-    font-size: 13px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    white-space: nowrap;
-  }
-  .btn:hover { transform: translateY(-1px); }
-  .btn:active { transform: translateY(0); }
-  .btn-primary { background: var(--accent); color: #1c0306; }
-  .btn-primary:hover { background: var(--accent-dim); }
-  .btn-danger  { background: var(--red); color: white; }
-  .btn-danger:hover { background: var(--red-dim); }
-  .btn-warning { background: var(--yellow); color: #111; }
-  .btn-warning:hover { background: var(--yellow-dim); }
-  .btn-success { background: var(--green); color: white; }
-  .btn-success:hover { background: var(--green-dim); }
-  .btn-ghost {
-    background: var(--panel-border);
-    color: var(--text-dim);
-  }
-  .btn-ghost:hover { background: #6b1d27; color: var(--text); }
-  .btn-sm { padding: 6px 12px; font-size: 12px; }
-  .btn-lg { padding: 12px 24px; font-size: 15px; width: 100%; }
-  .btn-icon { padding: 9px 14px; font-size: 16px; }
+  /* 5. set up once */
+  details { border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; margin-bottom: 12px; }
+  summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--dim); }
+  details[open] summary { margin-bottom: 14px; }
+
+  label { display: block; font-size: 11px; font-weight: 600; color: var(--dim); margin-bottom: 6px; }
+  input[type="text"], select { width: 100%; min-width: 0; padding: 9px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: 14px 'Inter', sans-serif; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--gold); }
+  input[type="range"] { flex: 1; accent-color: var(--gold); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 18px; border: 1px solid transparent; border-radius: 6px; font: 700 13px 'Inter', sans-serif; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+  .btn:hover { filter: brightness(1.15); }
+  .btn-primary, .btn-success { background: var(--gold); color: #1c0306; }
+  .btn-warning { background: #e3b341; color: #111; }
+  .btn-danger, .btn-ghost { background: none; border-color: var(--line); color: var(--dim); }
+  #live-btn.btn-danger { background: var(--red); color: white; }
+  .btn-sm { padding: 7px 12px; font-size: 12px; }
+  .btn-lg { width: 100%; padding: 12px; font-size: 15px; }
+  .btn-icon { padding: 6px 14px; font-size: 16px; }
   .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
 
-  /* ─── SCORE SECTION ──────────────────────────────────────────── */
-  .score-display {
-    background: var(--bg);
-    border: 1px solid var(--panel-border);
-    border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 14px;
-  }
-  .score-row {
-    display: flex; align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .score-row + .score-row { margin-top: 10px; }
-  .score-team-name {
-    font-size: 18px; font-weight: 800;
-    color: white; min-width: 60px;
-    text-transform: uppercase;
-  }
-  .score-val {
-    font-size: 28px; font-weight: 900;
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
-    min-width: 36px; text-align: center;
-  }
-  .score-divider-line {
-    height: 1px; background: var(--panel-border);
-    margin: 12px 0;
-  }
-
-  /* ─── CLOCK ──────────────────────────────────────────────────── */
-  #time-display {
-    font-size: 56px; font-weight: 800;
-    color: white; font-variant-numeric: tabular-nums;
-    text-align: center;
-    background: var(--bg);
-    border: 1px solid var(--panel-border);
-    border-radius: 8px;
-    padding: 14px;
-    margin-bottom: 16px;
-    letter-spacing: 2px;
-  }
-
-  /* ─── PHASE GRID ─────────────────────────────────────────────── */
-  .phase-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    margin-bottom: 16px;
-  }
-  .phase-btn {
-    background: var(--bg);
-    border: 1px solid var(--panel-border);
-    border-radius: 6px;
-    color: var(--text-dim);
-    font-family: 'Inter', sans-serif;
-    font-size: 11px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 1px;
-    padding: 9px 4px;
-    cursor: pointer;
-    text-align: center;
-    transition: all 0.15s;
-  }
-  .phase-btn:hover { border-color: #6b1d27; color: var(--text); }
-  .phase-btn.active {
-    background: var(--accent);
-    color: #1c0306;
-    border-color: var(--accent);
-  }
-  .phase-btn.active-ht { background: #f59e0b; color: #111; border-color: #f59e0b; }
-  .phase-btn.active-ft { background: var(--red); color: white; border-color: var(--red); }
-  .phase-btn.active-et { background: var(--purple); color: white; border-color: var(--purple); }
-  .phase-btn.active-pen { background: #ec4899; color: white; border-color: #ec4899; }
-
-  /* ─── STATS ROW ──────────────────────────────────────────────── */
-  .stat-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    align-items: center;
-    padding: 10px 14px;
-    background: var(--bg);
-    border-radius: 6px;
-    margin-bottom: 8px;
-    gap: 10px;
-  }
-  .stat-ctrl-group { display: flex; align-items: center; gap: 6px; }
-  .stat-ctrl-group.right { justify-content: flex-end; }
-  .stat-label-center { text-align: center; font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
-  .stat-num { font-size: 18px; font-weight: 800; color: white; min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
-
-  /* ─── POSSESSION SLIDER ──────────────────────────────────────── */
-  .poss-row {
-    display: flex; align-items: center; gap: 12px;
-    background: var(--bg);
-    border-radius: 6px;
-    padding: 12px 14px;
-    margin-bottom: 14px;
-  }
-  .poss-pct { font-size: 16px; font-weight: 800; min-width: 44px; font-variant-numeric: tabular-nums; }
-  .poss-pct.home { color: var(--accent); }
-  .poss-pct.away { color: var(--text-dim); text-align: right; }
-  input[type="range"] {
-    flex: 1;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-
-  /* ─── FADER SLIDERS ──────────────────────────────────────────── */
-  .fader-row {
-    display: flex; align-items: center; gap: 10px;
-    background: var(--bg);
-    border-radius: 6px;
-    padding: 10px 14px;
-    margin-bottom: 8px;
-  }
-  .fader-label { font-size: 11px; font-weight: 600; color: var(--text-dim); min-width: 88px; }
-  .fader-val { font-size: 12px; font-weight: 700; color: var(--accent); min-width: 38px; text-align: right; }
-
-  /* ─── SPONSOR ────────────────────────────────────────────────── */
-  .sponsor-input-row { display: flex; gap: 8px; align-items: stretch; }
-  .sponsor-input-row input { flex: 1; }
-
-  /* ─── SEPARATORS ─────────────────────────────────────────────── */
-  .section-sep {
-    font-size: 10px; font-weight: 700;
-    color: var(--text-dim); text-transform: uppercase;
-    letter-spacing: 1.5px;
-    margin: 16px 0 10px;
-    padding-top: 14px;
-    border-top: 1px solid var(--panel-border);
-  }
-
-  /* ─── INLINE FORM ROWS ────────────────────────────────────────── */
-  .inline-row { display: flex; gap: 8px; align-items: flex-end; }
+  .form-group { margin-bottom: 12px; }
+  .inline-row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px; }
   .inline-row .form-group { flex: 1; margin-bottom: 0; }
   .inline-row .form-group.narrow { flex: 0 0 70px; }
+  .stat-row { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .stat-ctrl-group { display: flex; align-items: center; gap: 8px; }
+  .stat-ctrl-group.right { justify-content: flex-end; }
+  .stat-label-center { text-align: center; font-size: 11px; font-weight: 700; color: var(--dim); text-transform: uppercase; }
+  .stat-num { font-size: 18px; font-weight: 800; min-width: 32px; text-align: center; }
+  .poss-row, .fader-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .poss-pct { font-weight: 800; min-width: 44px; }
+  .fader-label { font-size: 12px; color: var(--dim); min-width: 90px; }
+  .fader-val { font-size: 12px; min-width: 40px; text-align: right; }
+  .tally { margin-top: 12px; font-size: 13px; color: var(--dim); display: flex; gap: 20px; }
+
+  @media (max-width: 900px) {
+    .play, .cols { grid-template-columns: 1fr; }
+    .air { grid-template-columns: 1fr 1fr; }
+    .top { position: static; }
+    .score-row { grid-template-columns: 70px 50px 1fr; }
+  }
 </style>
 </head>
 <!-- inert until the first server message: nothing is clickable before sync -->
 <body inert>
+<div class="wrap">
 
-<!-- ─── PAGE HEADER ───────────────────────────────────────────── -->
-<div class="page-header">
-  <div class="page-title">UCL Match Operations Center</div>
-  <div style="display:flex;align-items:center;gap:12px;">
-    <span id="live-note" style="font-size:12px;color:var(--text-dim);"></span>
-    <button class="btn btn-primary btn-sm" id="live-btn" onclick="toggleLive()">Go live</button>
+<div class="top">
+  <div class="header">
+    <div class="summary"><span id="sum-score"></span><span id="sum-clock"></span></div>
+    <div class="ws-status"><div class="ws-dot" id="ws-dot"></div><span id="ws-label">Connecting…</span></div>
+    <span id="live-note"></span>
+    <select id="live-target" aria-label="Where to stream" style="width:auto;">
+      <option value="test">Test on this network</option>
+      <option value="youtube">YouTube</option>
+      <option value="facebook">Facebook</option>
+      <option value="twitch">Twitch</option>
+      <option value="custom">Custom RTMP</option>
+    </select>
+    <button class="btn btn-primary" id="live-btn" onclick="toggleLive()">Go live</button>
   </div>
-  <div class="ws-status">
-    <div class="ws-dot" id="ws-dot"></div>
-    <span id="ws-label">Connecting…</span>
+
+  <div class="air">
+    <div class="air-cell">
+      <button class="air-btn" id="air-match" onclick="onAir('match')">Match</button>
+    </div>
+    <div class="air-cell">
+      <button class="air-btn" id="air-replay" onclick="onAir('replay')">Replay</button>
+      <div class="air-opts">
+        <select id="replay-length" aria-label="Replay length">
+          <option value="5">Last 5 sec</option>
+          <option value="8" selected>Last 8 sec</option>
+          <option value="12">Last 12 sec</option>
+          <option value="20">Last 20 sec</option>
+        </select>
+        <select id="replay-speed" aria-label="Replay speed">
+          <option value="100" selected>Normal</option>
+          <option value="sound">With sound</option>
+          <option value="50">Half speed</option>
+        </select>
+      </div>
+    </div>
+    <div class="air-cell">
+      <button class="air-btn" id="air-video" onclick="onAir('video')">Video</button>
+      <div class="air-opts"><select id="video-file" aria-label="Video"><option value="">No videos in the videos folder</option></select></div>
+    </div>
+    <div class="air-cell">
+      <button class="air-btn" id="air-drone" onclick="onAir('drone')">Drone</button>
+      <div class="air-opts"><select id="drone-feed" aria-label="Drone feed"><option value="wireless">Wi-Fi stream</option></select></div>
+    </div>
+  </div>
+  <div class="air-foot">
+    <span id="air-note" role="status"></span>
+    <span id="drone-signal">Wi-Fi signal: none</span>
+    <span>Drone app address: <span id="drone-url">start with npm run match</span></span>
+    <span id="watch-urls"></span>
   </div>
 </div>
 
-<!-- ─── ROW 1: TEAMS + CLOCK ──────────────────────────────────── -->
-<div class="grid-main">
-
-  <!-- Team & Score Panel -->
+<div class="play">
   <div class="panel">
-    <div class="panel-title">Team Configuration & Score</div>
-    <div class="grid-row col2" style="margin-bottom:14px;">
-      <div class="form-group" style="margin-bottom:0">
-        <label>Home Team (Abbr.)</label>
-        <input type="text" id="t1" value="SJC" maxlength="5" oninput="updateTeams()">
-        <select id="squad1" onchange="pickSquad(1)" style="margin-top:8px;"><option value="">Website team…</option></select>
-      </div>
-      <div class="form-group" style="margin-bottom:0">
-        <label>Away Team (Abbr.)</label>
-        <input type="text" id="t2" value="DPS" maxlength="5" oninput="updateTeams()">
-        <select id="squad2" onchange="pickSquad(2)" style="margin-top:8px;"><option value="">Website team…</option></select>
-      </div>
+    <div class="panel-title">Score</div>
+    <div class="score-row">
+      <span class="score-team-name" id="t1-label">SJC</span>
+      <span class="score-val" id="score1-disp">0</span>
+      <select id="scorer1" aria-label="Home scorer"><option value="">Scorer…</option></select>
+      <button class="btn btn-primary btn-goal" onclick="changeScore('score1',1)">+1 Goal</button>
+      <button class="btn btn-ghost btn-sm" onclick="changeScore('score1',-1)">−1</button>
     </div>
-    <div class="score-display">
-      <div class="score-row">
-        <span class="score-team-name" id="t1-label">SJC</span>
-        <select id="scorer1" aria-label="Scorer" style="flex:1;max-width:260px;"><option value="">Scorer…</option></select>
-        <div class="btn-group">
-          <button class="btn btn-primary btn-sm" onclick="changeScore('score1',1)">+1 Goal</button>
-          <button class="btn btn-danger btn-sm" onclick="changeScore('score1',-1)">−1</button>
-        </div>
-        <span class="score-val" id="score1-disp">0</span>
-      </div>
-      <div class="score-divider-line"></div>
-      <div class="score-row">
-        <span class="score-team-name" id="t2-label">DPS</span>
-        <select id="scorer2" aria-label="Scorer" style="flex:1;max-width:260px;"><option value="">Scorer…</option></select>
-        <div class="btn-group">
-          <button class="btn btn-primary btn-sm" onclick="changeScore('score2',1)">+1 Goal</button>
-          <button class="btn btn-danger btn-sm" onclick="changeScore('score2',-1)">−1</button>
-        </div>
-        <span class="score-val" id="score2-disp">0</span>
-      </div>
+    <div class="score-row">
+      <span class="score-team-name" id="t2-label">DPS</span>
+      <span class="score-val" id="score2-disp">0</span>
+      <select id="scorer2" aria-label="Away scorer"><option value="">Scorer…</option></select>
+      <button class="btn btn-primary btn-goal" onclick="changeScore('score2',1)">+1 Goal</button>
+      <button class="btn btn-ghost btn-sm" onclick="changeScore('score2',-1)">−1</button>
     </div>
-
-    <div class="form-group" style="margin-bottom:10px;">
-      <label>Or type a scorer not in the list</label>
-      <div class="inline-row" style="gap:8px;">
-        <input type="text" id="goal-scorer" placeholder="Player name">
-        <select id="goal-scorer-pos" style="flex:0 0 90px;">
-          <option value="">— Pos</option>
-          <option value="GK">GK</option>
-          <option value="CB">CB</option>
-          <option value="LB">LB</option>
-          <option value="RB">RB</option>
-          <option value="CDM">CDM</option>
-          <option value="CM">CM</option>
-          <option value="CAM">CAM</option>
-          <option value="LW">LW</option>
-          <option value="RW">RW</option>
-          <option value="ST">ST</option>
-          <option value="CF">CF</option>
-        </select>
-        <button class="btn btn-primary btn-sm" onclick="replayGoal()">▶ Replay Banner</button>
-      </div>
-    </div>
-
-    <div class="section-sep">Disciplinary Bookings</div>
-    <div class="inline-row" style="margin-bottom:10px;">
-      <div class="form-group">
-        <label>Target Team</label>
-        <select id="card-team">
-          <option value="team1">Home Team</option>
-          <option value="team2">Away Team</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Card Type</label>
-        <select id="card-color">
-          <option value="yellow">Yellow Card</option>
-          <option value="red">Red Card</option>
-        </select>
-      </div>
-    </div>
-    <div class="btn-group">
-      <button class="btn btn-warning" onclick="issueCard()">Issue Card</button>
-      <button class="btn btn-ghost" onclick="clearCards()">Clear All Badges</button>
-    </div>
-    <div style="margin-top:10px; font-size:12px; color:var(--text-dim); display:flex; gap:20px;">
-      <span id="card-tally-t1">SJC: 0Y 0R</span>
-      <span id="card-tally-t2">DPS: 0Y 0R</span>
+    <div class="inline-row" style="margin:12px 0 0;">
+      <div class="form-group"><label>Scorer not in the list</label><input type="text" id="goal-scorer" placeholder="Player name"></div>
+      <select id="goal-scorer-pos" aria-label="Scorer position" style="flex:0 0 90px;">
+        <option value="">— Pos</option><option>GK</option><option>CB</option><option>LB</option><option>RB</option><option>CDM</option>
+        <option>CM</option><option>CAM</option><option>LW</option><option>RW</option><option>ST</option><option>CF</option>
+      </select>
+      <button class="btn btn-ghost" onclick="replayGoal()">Show goal banner again</button>
     </div>
   </div>
 
-  <!-- Clock Panel -->
   <div class="panel">
-    <div class="panel-title">Match Phase & Clock</div>
     <div id="time-display">00:00</div>
-
-    <label style="margin-bottom:8px; display:block;">Active Period</label>
+    <button class="btn btn-primary btn-lg" id="timer-btn" onclick="toggleTimer()">Start Match</button>
     <div class="phase-grid">
       <div id="p-1ST" class="phase-btn active" onclick="setPhase('1ST')">1st Half</div>
-      <div id="p-HT"  class="phase-btn"        onclick="setPhase('HT')">Half-Time</div>
-      <div id="p-2ND" class="phase-btn"        onclick="setPhase('2ND')">2nd Half</div>
-      <div id="p-FT"  class="phase-btn"        onclick="setPhase('FT')">Full-Time</div>
-      <div id="p-ET"  class="phase-btn"        onclick="setPhase('ET')">Extra Time</div>
-      <div id="p-PEN" class="phase-btn"        onclick="setPhase('PEN')">Penalties</div>
+      <div id="p-HT"  class="phase-btn" onclick="setPhase('HT')">Half-Time</div>
+      <div id="p-2ND" class="phase-btn" onclick="setPhase('2ND')">2nd Half</div>
+      <div id="p-FT"  class="phase-btn" onclick="setPhase('FT')">Full-Time</div>
+      <div id="p-ET"  class="phase-btn" onclick="setPhase('ET')">Extra Time</div>
+      <div id="p-PEN" class="phase-btn" onclick="setPhase('PEN')">Penalties</div>
     </div>
-
-    <div class="form-group" style="margin-bottom:10px;">
-      <label>Stoppage Time (Added Mins)</label>
-      <div class="inline-row" style="gap:8px;">
-        <select id="stoppageMins" style="flex:1;">
-          <option value="0">None (+0')</option>
-          <option value="1">+1 Min</option>
-          <option value="2">+2 Mins</option>
-          <option value="3" selected>+3 Mins</option>
-          <option value="4">+4 Mins</option>
-          <option value="5">+5 Mins</option>
-          <option value="6">+6 Mins</option>
+    <div class="inline-row">
+      <div class="form-group">
+        <label>Added time</label>
+        <select id="stoppageMins">
+          <option value="0">None</option><option value="1">+1 Min</option><option value="2">+2 Mins</option><option value="3" selected>+3 Mins</option>
+          <option value="4">+4 Mins</option><option value="5">+5 Mins</option><option value="6">+6 Mins</option>
         </select>
-        <button class="btn btn-primary btn-sm" onclick="applyStoppage()">Apply</button>
       </div>
+      <button class="btn btn-primary" onclick="applyStoppage()">Show</button>
     </div>
-
-    <div class="btn-group" style="flex-direction:column;">
-      <button class="btn btn-primary btn-lg" id="timer-btn" onclick="toggleTimer()">Start Match</button>
-      <button class="btn btn-danger btn-lg" onclick="resetTimer()">Reset Clock</button>
-    </div>
+    <button class="btn btn-ghost btn-sm" onclick="resetTimer()">Reset clock</button>
   </div>
-
 </div>
 
-<!-- ─── ROW 2: SUBSTITUTION + CARDS ───────────────────────────── -->
-<div class="grid-row col2">
-
-  <!-- Substitution -->
-  <div class="panel">
-    <div class="panel-title">Manager Substitution</div>
-    <div class="inline-row" style="margin-bottom:12px;">
-      <div class="form-group narrow">
-        <label>#  Out</label>
-        <input type="text" id="sub-out-num" placeholder="10">
-      </div>
-      <div class="form-group">
-        <label>Player Out</label>
-        <input type="text" id="sub-out-name" placeholder="Player name">
-      </div>
-      <div class="form-group" style="flex:0 0 90px;">
-        <label>Position</label>
-        <select id="sub-out-pos">
-          <option value="">— Pos</option>
-          <option value="GK">GK</option>
-          <option value="CB">CB</option>
-          <option value="LB">LB</option>
-          <option value="RB">RB</option>
-          <option value="CDM">CDM</option>
-          <option value="CM">CM</option>
-          <option value="CAM">CAM</option>
-          <option value="LW">LW</option>
-          <option value="RW">RW</option>
-          <option value="ST">ST</option>
-          <option value="CF">CF</option>
-        </select>
-      </div>
-    </div>
-    <div class="inline-row" style="margin-bottom:14px;">
-      <div class="form-group narrow">
-        <label>#  In</label>
-        <input type="text" id="sub-in-num" placeholder="17">
-      </div>
-      <div class="form-group">
-        <label>Player In</label>
-        <input type="text" id="sub-in-name" placeholder="Player name">
-      </div>
-      <div class="form-group" style="flex:0 0 90px;">
-        <label>Position</label>
-        <select id="sub-in-pos">
-          <option value="">— Pos</option>
-          <option value="GK">GK</option>
-          <option value="CB">CB</option>
-          <option value="LB">LB</option>
-          <option value="RB">RB</option>
-          <option value="CDM">CDM</option>
-          <option value="CM">CM</option>
-          <option value="CAM">CAM</option>
-          <option value="LW">LW</option>
-          <option value="RW">RW</option>
-          <option value="ST">ST</option>
-          <option value="CF">CF</option>
-        </select>
-      </div>
-    </div>
-    <button class="btn btn-success btn-lg" onclick="triggerSub()">▲ ▼ Deploy Substitution Banner</button>
-  </div>
-
-  <!-- Sponsor -->
-  <div class="panel">
-    <div class="panel-title">Commercial Activation</div>
-    <div class="form-group">
-      <label>Sponsor Text</label>
-      <div class="sponsor-input-row">
-        <input type="text" id="sponsor-text" value="Powered by your school sponsors">
-      </div>
-    </div>
-    <div class="form-group">
-      <label>Logo on the bar</label>
-      <select id="bar-logo" onchange="pickBarLogo()"><option value="">No logo</option></select>
-    </div>
-    <div class="btn-group" style="margin-bottom:20px;">
-      <button class="btn btn-primary" onclick="toggleSponsor(true)">Deploy Banner</button>
-      <button class="btn btn-danger" onclick="toggleSponsor(false)">Retract</button>
-    </div>
-
-    <div class="section-sep">Full Screen Advert</div>
-    <div class="inline-row" style="margin-bottom:10px;">
-      <div class="form-group">
-        <label>Advert</label>
-        <select id="ad-pick"><option value="">Sponsor text only</option></select>
-      </div>
-      <div class="form-group" style="flex:0 0 130px;">
-        <label>Length</label>
-        <select id="ad-length">
-          <option value="10">10 sec</option>
-          <option value="15" selected>15 sec</option>
-          <option value="30">30 sec</option>
-          <option value="0">Until retracted</option>
-        </select>
-      </div>
-    </div>
-    <div class="btn-group" style="margin-bottom:6px;">
-      <button class="btn btn-primary" onclick="showAd()">Go Full Screen</button>
-      <button class="btn btn-danger" onclick="hideAd()">End Advert</button>
-    </div>
-
-    <div class="section-sep">Overlay Faders</div>
-    <div class="fader-row">
-      <span class="fader-label">Scorebug</span>
-      <input type="range" id="fade-scorebug" min="0" max="1" step="0.05" value="1" oninput="updateFader('scorebugOpacity','fade-scorebug-val',this.value)">
-      <span class="fader-val" id="fade-scorebug-val">100%</span>
-    </div>
-    <div class="fader-row">
-      <span class="fader-label">Sponsor Bar</span>
-      <input type="range" id="fade-sponsor" min="0" max="1" step="0.05" value="1" oninput="updateFader('sponsorOpacity','fade-sponsor-val',this.value)">
-      <span class="fader-val" id="fade-sponsor-val">100%</span>
-    </div>
-  </div>
-
+<div class="tabs">
+  <button class="tab active" data-tab="stats" onclick="openTab('stats')">Stats</button>
+  <button class="tab" data-tab="cards" onclick="openTab('cards')">Cards</button>
+  <button class="tab" data-tab="subs" onclick="openTab('subs')">Substitution</button>
+  <button class="tab" data-tab="ads" onclick="openTab('ads')">Sponsors and adverts</button>
 </div>
 
-<!-- ─── ROW 3: STATS ──────────────────────────────────────────── -->
-<div class="panel" style="margin-bottom:0;">
-  <div class="panel-title">Match Statistics Matrix</div>
-
+<div class="tab-panel active" id="tab-stats">
   <div class="stat-row">
-    <div class="stat-ctrl-group">
-      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('shots1',1)">+</button>
-      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('shots1',-1)">−</button>
-      <span class="stat-num" id="d-shots1">0</span>
-    </div>
+    <div class="stat-ctrl-group"><button class="btn btn-primary btn-icon" onclick="adj('shots1',1)">+</button><button class="btn btn-danger btn-icon" onclick="adj('shots1',-1)">−</button><span class="stat-num" id="d-shots1">0</span></div>
     <div class="stat-label-center">Shots on Target</div>
-    <div class="stat-ctrl-group right">
-      <span class="stat-num" id="d-shots2">0</span>
-      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('shots2',1)">+</button>
-      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('shots2',-1)">−</button>
-    </div>
+    <div class="stat-ctrl-group right"><span class="stat-num" id="d-shots2">0</span><button class="btn btn-primary btn-icon" onclick="adj('shots2',1)">+</button><button class="btn btn-danger btn-icon" onclick="adj('shots2',-1)">−</button></div>
   </div>
-
   <div class="stat-row">
-    <div class="stat-ctrl-group">
-      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('fouls1',1)">+</button>
-      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('fouls1',-1)">−</button>
-      <span class="stat-num" id="d-fouls1">0</span>
-    </div>
+    <div class="stat-ctrl-group"><button class="btn btn-primary btn-icon" onclick="adj('fouls1',1)">+</button><button class="btn btn-danger btn-icon" onclick="adj('fouls1',-1)">−</button><span class="stat-num" id="d-fouls1">0</span></div>
     <div class="stat-label-center">Fouls</div>
-    <div class="stat-ctrl-group right">
-      <span class="stat-num" id="d-fouls2">0</span>
-      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('fouls2',1)">+</button>
-      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('fouls2',-1)">−</button>
-    </div>
+    <div class="stat-ctrl-group right"><span class="stat-num" id="d-fouls2">0</span><button class="btn btn-primary btn-icon" onclick="adj('fouls2',1)">+</button><button class="btn btn-danger btn-icon" onclick="adj('fouls2',-1)">−</button></div>
   </div>
-
   <div class="stat-row">
-    <div class="stat-ctrl-group">
-      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('corners1',1)">+</button>
-      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('corners1',-1)">−</button>
-      <span class="stat-num" id="d-corners1">0</span>
-    </div>
+    <div class="stat-ctrl-group"><button class="btn btn-primary btn-icon" onclick="adj('corners1',1)">+</button><button class="btn btn-danger btn-icon" onclick="adj('corners1',-1)">−</button><span class="stat-num" id="d-corners1">0</span></div>
     <div class="stat-label-center">Corner Kicks</div>
-    <div class="stat-ctrl-group right">
-      <span class="stat-num" id="d-corners2">0</span>
-      <button class="btn btn-primary btn-icon btn-sm" onclick="adj('corners2',1)">+</button>
-      <button class="btn btn-danger btn-icon btn-sm" onclick="adj('corners2',-1)">−</button>
+    <div class="stat-ctrl-group right"><span class="stat-num" id="d-corners2">0</span><button class="btn btn-primary btn-icon" onclick="adj('corners2',1)">+</button><button class="btn btn-danger btn-icon" onclick="adj('corners2',-1)">−</button></div>
+  </div>
+  <div class="poss-row">
+    <span class="poss-pct" id="d-poss1">50%</span>
+    <input type="range" id="poss-slider" aria-label="Ball possession" min="0" max="100" value="50" oninput="updatePoss(this.value)">
+    <span class="poss-pct" id="d-poss2">50%</span>
+  </div>
+  <div class="btn-group">
+    <button class="btn btn-primary" onclick="toggleStats(true)">Show stats on screen</button>
+    <button class="btn btn-danger" onclick="toggleStats(false)">Hide</button>
+  </div>
+</div>
+
+<div class="tab-panel" id="tab-cards">
+  <div class="inline-row">
+    <div class="form-group"><label>Team</label><select id="card-team"><option value="team1">Home Team</option><option value="team2">Away Team</option></select></div>
+    <div class="form-group"><label>Card</label><select id="card-color"><option value="yellow">Yellow Card</option><option value="red">Red Card</option></select></div>
+  </div>
+  <div class="btn-group">
+    <button class="btn btn-warning" onclick="issueCard()">Issue Card</button>
+    <button class="btn btn-ghost" onclick="clearCards()">Clear all cards</button>
+  </div>
+  <div class="tally"><span id="card-tally-t1">SJC: 0Y 0R</span><span id="card-tally-t2">DPS: 0Y 0R</span></div>
+</div>
+
+<div class="tab-panel" id="tab-subs">
+  <div class="inline-row">
+    <div class="form-group narrow"><label># Out</label><input type="text" id="sub-out-num" placeholder="10"></div>
+    <div class="form-group"><label>Player Out</label><input type="text" id="sub-out-name" placeholder="Player name"></div>
+    <div class="form-group" style="flex:0 0 90px;"><label>Position</label><select id="sub-out-pos"><option value="">— Pos</option><option>GK</option><option>CB</option><option>LB</option><option>RB</option><option>CDM</option><option>CM</option><option>CAM</option><option>LW</option><option>RW</option><option>ST</option><option>CF</option></select></div>
+  </div>
+  <div class="inline-row">
+    <div class="form-group narrow"><label># In</label><input type="text" id="sub-in-num" placeholder="17"></div>
+    <div class="form-group"><label>Player In</label><input type="text" id="sub-in-name" placeholder="Player name"></div>
+    <div class="form-group" style="flex:0 0 90px;"><label>Position</label><select id="sub-in-pos"><option value="">— Pos</option><option>GK</option><option>CB</option><option>LB</option><option>RB</option><option>CDM</option><option>CM</option><option>CAM</option><option>LW</option><option>RW</option><option>ST</option><option>CF</option></select></div>
+  </div>
+  <button class="btn btn-success btn-lg" onclick="triggerSub()">Show substitution</button>
+</div>
+
+<div class="tab-panel" id="tab-ads">
+  <div class="cols">
+    <div>
+      <div class="panel-title">Sponsor bar</div>
+      <div class="form-group"><label>Sponsor Text</label><input type="text" id="sponsor-text" value="Powered by your school sponsors"></div>
+      <div class="form-group"><label>Logo on the bar</label><select id="bar-logo" onchange="pickBarLogo()"><option value="">No logo</option></select></div>
+      <div class="btn-group">
+        <button class="btn btn-primary" onclick="toggleSponsor(true)">Show bar</button>
+        <button class="btn btn-danger" onclick="toggleSponsor(false)">Hide bar</button>
+      </div>
+    </div>
+    <div>
+      <div class="panel-title">Full screen advert</div>
+      <div class="inline-row">
+        <div class="form-group"><label>Advert</label><select id="ad-pick"><option value="">Sponsor text only</option></select></div>
+        <div class="form-group" style="flex:0 0 130px;"><label>Length</label><select id="ad-length"><option value="10">10 sec</option><option value="15" selected>15 sec</option><option value="30">30 sec</option><option value="0">Until retracted</option></select></div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-primary" onclick="showAd()">Go Full Screen</button>
+        <button class="btn btn-danger" onclick="hideAd()">End Advert</button>
+      </div>
     </div>
   </div>
+</div>
 
-  <div class="poss-row">
-    <span class="poss-pct home" id="d-poss1">50%</span>
-    <input type="range" id="poss-slider" min="0" max="100" value="50" oninput="updatePoss(this.value)">
-    <span class="poss-pct away" id="d-poss2">50%</span>
+<details>
+  <summary>Teams</summary>
+  <div class="cols">
+    <div>
+      <label>Home team (short name)</label>
+      <input type="text" id="t1" value="SJC" maxlength="5" oninput="updateTeams()">
+      <select id="squad1" aria-label="Home website team" onchange="pickSquad(1)" style="margin-top:8px;"><option value="">Website team…</option></select>
+    </div>
+    <div>
+      <label>Away team (short name)</label>
+      <input type="text" id="t2" value="DPS" maxlength="5" oninput="updateTeams()">
+      <select id="squad2" aria-label="Away website team" onchange="pickSquad(2)" style="margin-top:8px;"><option value="">Website team…</option></select>
+    </div>
   </div>
-  <div class="stat-label-center" style="margin-bottom:14px;">Ball Possession</div>
+</details>
 
-  <div class="btn-group">
-    <button class="btn btn-primary" onclick="toggleStats(true)">Deploy Stats Graphic</button>
-    <button class="btn btn-danger" onclick="toggleStats(false)">Retract</button>
-  </div>
+<details>
+  <summary>Graphics opacity</summary>
+  <div class="fader-row"><span class="fader-label">Scorebug</span><input type="range" id="fade-scorebug" aria-label="Scorebug opacity" min="0" max="1" step="0.05" value="1" oninput="updateFader('scorebugOpacity','fade-scorebug-val',this.value)"><span class="fader-val" id="fade-scorebug-val">100%</span></div>
+  <div class="fader-row"><span class="fader-label">Sponsor bar</span><input type="range" id="fade-sponsor" aria-label="Sponsor bar opacity" min="0" max="1" step="0.05" value="1" oninput="updateFader('sponsorOpacity','fade-sponsor-val',this.value)"><span class="fader-val" id="fade-sponsor-val">100%</span></div>
+</details>
+
 </div>
 
 <script src="local-token.js"></script>
@@ -657,6 +388,7 @@
       if (!data || typeof data !== 'object') return;
       if (data.type === 'roster') { setRoster(data); return; }
       if (data.type === 'obs') { showLive(data); return; }
+      if (data.type === 'onair') { showOnAir(data); return; }
       if (data.type === 'media') { media = Array.isArray(data.items) ? data.items : []; fillMedia(); return; }
       document.body.removeAttribute('inert');
       const replay = !!data.replay;
@@ -744,6 +476,9 @@
   function showLive(status) {
     if (status) {
       streaming = !!status.streaming;
+      document.getElementById('watch-urls').textContent = status.watch?.length
+        ? `Watch the test stream: ${status.watch[0]} in Safari, or ${status.watch[1]} in VLC` : '';
+      document.getElementById('live-target').disabled = streaming;
       document.getElementById('live-note').textContent = status.error || (streaming ? 'ON AIR' : 'Off air');
     }
     armed = false;
@@ -765,8 +500,65 @@
       return;
     }
     showLive();
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', action: streaming ? 'stop' : 'start', token: window.OBS_TOKEN }));
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', action: streaming ? 'stop' : 'start', token: window.OBS_TOKEN, target: document.getElementById('live-target').value }));
   }
+
+  // ─── ON AIR: replay, recorded video, drone ──────────────────────
+  let onAirBusy = false;
+  function fillOptions(select, options) {
+    const signature = JSON.stringify(options);
+    if (select.dataset.options === signature) return; // do not close an open list
+    select.dataset.options = signature;
+    const picked = select.value;
+    select.replaceChildren(...options.map(([label, value]) => new Option(label, value)));
+    if (options.some(([, value]) => value === picked)) select.value = picked;
+  }
+
+  function showOnAir(status) {
+    const el = id => document.getElementById(id);
+    for (const name of ['Match', 'Replay', 'Video', 'Drone']) {
+      el(`air-${name.toLowerCase()}`).classList.toggle('on', status.scene === name);
+    }
+    fillOptions(el('video-file'), status.videos?.length ? status.videos.map(v => [v, v]) : [['No videos in the videos folder', '']]);
+    fillOptions(el('drone-feed'), [['Wi-Fi stream', 'wireless'], ...(status.cables || []).map(c => [`Cable: ${c.name}`, c.value])]);
+    el('drone-signal').textContent = status.droneSignal ? 'Wi-Fi signal: receiving' : 'Wi-Fi signal: none';
+    el('drone-signal').classList.toggle('good', !!status.droneSignal);
+    el('drone-url').textContent = (status.droneUrls || []).join('   or   ') || 'Connect the laptop to a network first';
+    // A refusal stays readable until the next button press.
+    if (status.error) { el('air-note').textContent = status.error; onAirBusy = false; }
+    else if (onAirBusy && status.scene) { el('air-note').textContent = ''; onAirBusy = false; }
+  }
+
+  function onAir(action) {
+    const note = document.getElementById('air-note');
+    if (!window.OBS_TOKEN) { note.textContent = 'Run npm run match first, then reload.'; return; }
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    note.textContent = action === 'replay' ? 'Saving replay…' : '';
+    onAirBusy = true;
+    const value = id => document.getElementById(id).value;
+    ws.send(JSON.stringify({
+      type: 'onair', action, token: window.OBS_TOKEN,
+      seconds: Number(value('replay-length')),
+      speed: value('replay-speed') === '50' ? 50 : 100, sound: value('replay-speed') === 'sound',
+      file: value('video-file'), feed: value('drone-feed'),
+    }));
+  }
+
+  function openTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
+  }
+
+  // The header repeats the score and clock so they are visible from anywhere.
+  function syncSummary() {
+    const el = id => document.getElementById(id);
+    el('sum-score').textContent = `${el('t1-label').textContent} ${el('score1-disp').textContent} – ${el('score2-disp').textContent} ${el('t2-label').textContent}`;
+    el('sum-clock').textContent = el('time-display').textContent;
+  }
+  const summaryWatch = new MutationObserver(syncSummary);
+  ['t1-label', 't2-label', 'score1-disp', 'score2-disp', 'time-display'].forEach(id =>
+    summaryWatch.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true }));
+  syncSummary();
 
   // ─── ADVERTS ────────────────────────────────────────────────────
   function fillMedia() {

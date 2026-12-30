@@ -7,7 +7,8 @@
     "test": "node --test",
     "start": "node server.js",
     "tunnel": "node tunnel.js",
-    "match": "node obs.js"
+    "match": "node obs.js",
+    "setup": "node setup.js"
   },
   "keywords": [],
   "author": "",

@@ -4,6 +4,20 @@ A live football broadcast system: a control dashboard, a video overlay for OBS, 
 
 No build step. Plain HTML, CSS and JavaScript on Node.js, with one runtime dependency (`ws`).
 
+## New computer
+
+Windows x64 with [Node.js](https://nodejs.org) 22.13 or newer.
+
+```bash
+git clone https://github.com/codewithpom/prabha-broadcat
+cd prabha-broadcat
+npm install
+npm run setup             # downloads OBS, MediaMTX and cloudflared, once
+npm run match -- --fresh
+```
+
+`setup` checks each download against a known checksum, skips what is already there and creates `.env`. Secrets and videos are not in Git: fill in `.env` again (stream keys, the Firebase values and login) and copy your files into `videos/`. The drone address is new on each computer. If OBS does not start, install the [Microsoft Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
 ## Quick start
 
 Needs Node.js 22.13 or newer (developed on 24).
@@ -27,9 +41,9 @@ npm run match -- --fresh
 
 This starts OBS, builds the `Match` scene (webcam with the overlay on top, advert sound routed into the stream, computer sounds muted), starts the server and opens the dashboard. Run `npm run tunnel` in a second terminal for the phones. Leave out `--fresh` to resume a match.
 
-**Once per computer:** download the Windows x64 **zip** from [OBS releases](https://github.com/obsproject/obs-studio/releases/latest), extract it to `%LOCALAPPDATA%\prabha-broadcast\obs` (or set `OBS_DIR` in your shell), and add an empty file there named `portable_mode.txt`.
+**Once per computer:** `npm run setup` installs portable OBS in `%LOCALAPPDATA%\prabha-broadcast\obs` (or `OBS_DIR`).
 
-**To stream:** put `YOUTUBE_STREAM_KEY=` in `.env` (YouTube Studio, Go live, Stream key) and run `npm run match` again. Then press **Go live** on the dashboard, twice. **End stream** works the same way. Keep the key secret: anyone with it can stream to your channel.
+**To stream:** see Going live below. Keep stream keys secret: anyone with one can stream to your channel.
 
 - `CAMERA=` in `.env` picks a camera by part of its name and overrides OBS. Without it, the camera picked in OBS is kept (the first real camera on a fresh setup), at its largest picture size.
 - Output is 720p at 30 frames a second, 4000 kbps. The microphone is the Windows default.
@@ -88,11 +102,48 @@ The overlay plays a full-screen "GOAL!" wipe, then a card with the scorer's phot
 - `sponsors/` is created when the dashboard first connects and is not in Git. Reload the dashboard after adding files.
 - Videos loop until the advert ends. In OBS they play with sound; in a normal browser they may be muted.
 
+## Going live
+
+Pick where to stream next to **Go live**, then click the button twice.
+
+| Choice | Put in `.env` |
+|---|---|
+| Test on this network | nothing |
+| YouTube | `YOUTUBE_STREAM_KEY` |
+| Facebook | `FACEBOOK_STREAM_KEY` |
+| Twitch | `TWITCH_STREAM_KEY` |
+| Custom RTMP | `CUSTOM_RTMP_URL`, `CUSTOM_RTMP_KEY` |
+
+`.env` is read again on every Go live. One destination at a time. The test stream is served by MediaMTX (below): the dashboard shows an `http://…:8888/preview` link for a browser and an `rtsp://…:8554/preview` link for VLC or ffplay, for any device on the same network.
+
+**Sound:** `npm run match` adds the Windows default microphone to every scene (`MIC=` in `.env` picks another by name). The laptop plays videos, adverts and replays with sound, but never the microphone, so use headphones to avoid echo.
+
+**Trying the drone with a phone:** install a live streaming app that accepts a custom RTMP address (for example Larix Broadcaster), enter the drone address from the dashboard, start streaming, wait for "Wi-Fi signal: receiving" and press **Drone**.
+
+## Replay, video and drone
+
+The four buttons at the top of the dashboard decide what viewers see.
+
+| Button | What happens |
+|---|---|
+| **Match** | The camera with the graphics. |
+| **Replay** | The last 5 to 20 seconds at normal speed (with or without sound) or half speed, then back to Match by itself. |
+| **Video** | A file from the `videos/` folder with the score on top, then back to Match. |
+| **Drone** | The drone with the score on top, until you press Match. |
+
+- **Replay** can start up to 2 seconds earlier than asked. The clip contains the graphics that were on screen then, and its sound is muted so the live microphone carries on. OBS saves every replay to your Videos folder; delete them after the match.
+- **Drone over Wi-Fi:** any drone app that can live stream to a custom RTMP address. Put the laptop and the phone or controller on the same Wi-Fi or hotspot, enter the address shown on the dashboard, and wait for "Wi-Fi signal: receiving". When Windows asks about network access for `mediamtx`, choose **Allow**. Expect a few seconds of delay.
+- **Drone by cable:** HDMI from the controller into a USB capture card; pick it in the list under the Drone button.
+
+**Once per computer:** `npm run setup` installs MediaMTX in `%LOCALAPPDATA%\prabha-broadcast\mediamtx` (or `MEDIAMTX_DIR`).
+
+`npm run match` creates the `Replay`, `Video` and `Drone` scenes (`scenes.js`), writes the receiver's settings (`drone.js`; only the secret drone path can be published to) and keeps the replay recorder running. The dashboard sends `{type:'onair', action, token}` over its WebSocket and the server pushes back what is on air every 3 seconds.
+
 ## Phone links
 
 `npm run tunnel` starts a Cloudflare Quick Tunnel, which needs no account. The server must already be running.
 
-It needs `cloudflared` ([download](https://github.com/cloudflare/cloudflared/releases/latest)). The script uses `CLOUDFLARED_PATH`, else `bin/cloudflared.exe` (or `bin/cloudflared`), else the one on `PATH`. `bin/` is not in Git, so download it again on a new computer.
+It needs `cloudflared` ([download](https://github.com/cloudflare/cloudflared/releases/latest)). The script uses `CLOUDFLARED_PATH`, else `bin/cloudflared.exe` (or `bin/cloudflared`), else the one on `PATH`. `bin/` is not in Git; `npm run setup` puts it there.
 
 - **Possession link:** "home has ball", "away has ball", "ball out". Time counts only while the match clock runs. A quiet phone is credited for about 4 seconds, and its choice is released after 2 minutes.
 - **Stats link:** shot, shot on target, foul and corner for each team, with -1 to undo.

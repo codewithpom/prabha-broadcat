@@ -5,6 +5,9 @@ const { loadKeys, createPhoneServer } = require('./phone');
 const { createRoster, createLedger } = require('./roster');
 const { createMedia } = require('./media');
 const obs = require('./obs');
+const { createDirector, droneUrls, watchUrls } = require('./scenes');
+const { parseEnv } = require('util');
+const { droneReady } = require('./drone');
 
 // Optional env file; variables already set in the environment win.
 const ENV_FILE = process.env.BROADCAST_ENV_FILE || path.join(__dirname, '.env');
@@ -36,6 +39,7 @@ const GOALS_FILE = process.env.BROADCAST_GOALS_FILE || path.join(path.dirname(ST
 const loadSquads = createRoster(process.env.FIREBASE_DATABASE_URL, (msg) => console.log(msg));
 const ledger = createLedger(GOALS_FILE);
 const SPONSORS_DIR = process.env.BROADCAST_SPONSORS_DIR || path.join(__dirname, 'sponsors');
+const VIDEOS_DIR = process.env.BROADCAST_VIDEOS_DIR || path.join(__dirname, 'videos');
 const listMedia = createMedia(process.env.FIREBASE_DATABASE_URL, SPONSORS_DIR, (msg) => console.log(msg));
 const POSSESSION_TICK_MS = 1000;
 // Time is credited up to this long after the possession phone was last heard.
@@ -335,12 +339,42 @@ async function sendMedia(ws) {
   if (items.length && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'media', items }));
 }
 
+// Replay, recorded video and drone buttons, and what is on air now.
+const director = createDirector({
+  readConfig: obs.readConfig,
+  videosDir: VIDEOS_DIR,
+  droneReady: () => droneReady(obs.readConfig()?.dronePath),
+});
+
+async function handleOnAir(ws, message) {
+  const config = obs.readConfig();
+  if (!config) return;
+  const action = message.token === config.token ? message.action : undefined;
+  const report = await director.run(action, message);
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'onair', ...report, droneUrls: droneUrls(config.dronePath || '') }));
+  }
+}
+
 // The dashboard's "Go live" button. The token proves it can read local files.
+let liveTarget = 'test';
+
+// .env is read again on each "Go live", so a new key needs no restart.
+function streamEnv() {
+  try {
+    return { ...process.env, ...parseEnv(fs.readFileSync(ENV_FILE, 'utf8')) };
+  } catch {
+    return process.env;
+  }
+}
+
 async function handleObs(ws, message) {
   const config = obs.readConfig();
   if (!config) return;
   const action = ['start', 'stop'].includes(message.action) && message.token === config.token ? message.action : 'status';
-  const result = await obs.streamControl(action, config);
+  if (action === 'start') liveTarget = String(message.target);
+  const result = await obs.streamControl(action, config, action === 'start' ? obs.streamTarget(liveTarget, streamEnv()) : undefined);
+  if (result.streaming && liveTarget === 'test') result.watch = watchUrls();
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', ...result }));
 }
 
@@ -388,6 +422,10 @@ wss.on('connection', (ws) => {
         handleObs(ws, request).catch((err) => console.error('OBS control failed:', err.message));
         return;
       }
+      if (request.type === 'onair') {
+        handleOnAir(ws, request).catch((err) => console.error('OBS control failed:', err.message));
+        return;
+      }
     }
     accrue(); // under the clock state that applied until now
     const merged = mergeIncoming(text);
@@ -407,6 +445,10 @@ wss.on('connection', (ws) => {
     sendRoster(ws).catch((err) => console.error('Roster send failed:', err.message));
     sendMedia(ws).catch((err) => console.error('Sponsor list failed:', err.message));
     handleObs(ws, {}).catch((err) => console.error('OBS status failed:', err.message));
+    const report = () => handleOnAir(ws, {}).catch((err) => console.error('OBS status failed:', err.message));
+    report();
+    const reporting = setInterval(report, 3000);
+    ws.on('close', () => clearInterval(reporting));
   }
 });
 
