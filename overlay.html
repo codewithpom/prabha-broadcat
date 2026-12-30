@@ -129,20 +129,22 @@
   /* ─── GOAL SEQUENCE ─────────────────────────────────────────── */
   /* Slanted colour wipes that cross the screen as the goal lands */
   #goal-flash { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 19; }
-  #goal-flash i { position: absolute; top: -10%; height: 120%; width: 60%; left: -90%; transform: skewX(-18deg); }
+  #goal-flash i { position: absolute; top: -10%; height: 120%; width: 60%; left: -90%; transform: translateX(0) skewX(-18deg); }
   #goal-flash i:nth-child(1) { background: #c8102e; }
   #goal-flash i:nth-child(2) { background: #f5c542; width: 22%; }
   #goal-flash i:nth-child(3) { background: #7a0c1c; }
   #goal-flash b {
     position: absolute; top: 38%; left: 0; width: 100%; text-align: center;
     font: 400 230px/1 'Anton', Impact, sans-serif; letter-spacing: 34px; color: #fff4d6;
-    text-shadow: 0 10px 0 #c8102e, 0 0 60px rgba(245,197,66,0.8); opacity: 0;
+    text-shadow: 0 10px 0 #c8102e, 0 0 20px rgba(245,197,66,0.9); opacity: 0;
   }
   #goal-flash.go i { animation: wipe 1.25s cubic-bezier(0.7,0,0.2,1) forwards; }
-  #goal-flash.go i:nth-child(2) { animation-delay: 0.1s; }
+  #goal-flash.go i:nth-child(2) { animation-name: wipe-thin; animation-delay: 0.1s; }
   #goal-flash.go i:nth-child(3) { animation-delay: 0.2s; }
   #goal-flash.go b { animation: slam 1.7s cubic-bezier(0.19,1,0.22,1) 0.25s forwards; }
-  @keyframes wipe { to { left: 150%; } }
+  /* Both travel 240% of the screen, written as a share of each stripe's own width */
+  @keyframes wipe { to { transform: translateX(400%) skewX(-18deg); } }
+  @keyframes wipe-thin { to { transform: translateX(1090.9%) skewX(-18deg); } }
   @keyframes slam {
     0% { opacity: 0; transform: scale(2.6); }
     25%, 75% { opacity: 1; transform: scale(1); }
@@ -151,13 +153,12 @@
 
   #goal-banner {
     position: absolute;
-    bottom: -320px;
+    bottom: calc(70px + var(--floor, 0px) + var(--lift, 0px));
     left: 50%; transform: translateX(-50%);
     width: 1100px; height: 230px;
     display: flex; align-items: stretch;
     background: linear-gradient(105deg, #140204 0%, #7a0c1c 55%, #c8102e 100%);
     border-bottom: 6px solid #f5c542;
-    box-shadow: 0 0 50px rgba(200,16,46,0.55), 0 24px 60px rgba(0,0,0,0.65);
     clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%);
     opacity: 0; visibility: hidden;
     z-index: 20; overflow: hidden;
@@ -168,12 +169,12 @@
   }
   .animate-goal { animation: popGoal 9s cubic-bezier(0.19,1,0.22,1) 1.3s both; }
   @keyframes popGoal {
-    0%   { bottom: -320px; opacity: 0; visibility: visible; }
-    7%, 93% { bottom: calc(70px + var(--floor, 0px) + var(--lift, 0px)); opacity: 1; visibility: visible; }
-    100% { bottom: -320px; opacity: 0; visibility: hidden; }
+    0%   { transform: translate(-50%, calc(390px + var(--floor, 0px) + var(--lift, 0px))); opacity: 0; visibility: visible; }
+    7%, 93% { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
+    100% { transform: translate(-50%, calc(390px + var(--floor, 0px) + var(--lift, 0px))); opacity: 0; visibility: hidden; }
   }
   .animate-goal::after { animation: sheen 2.4s ease-in-out 2.4s 3; }
-  @keyframes sheen { to { left: 140%; } }
+  @keyframes sheen { to { transform: translateX(720%); } }
 
   #goal-portrait {
     position: relative; flex: 0 0 250px; background: #f5c542;
@@ -595,6 +596,24 @@
   let prevScore1 = 0, prevScore2 = 0;
   let lastSubTrigger = 0, lastCardTrigger = 0, lastGoalTrigger = 0;
 
+  // The clock runs here, so it keeps time even if the dashboard tab is throttled.
+  // Same half-time and full-time caps as updateClock() in dashboard.html.
+  let clock = null;
+  function showClock() {
+    if (!clock) return;
+    let ts = clock.matchTimer;
+    if (typeof clock.clockSeconds === 'number') {
+      const seconds = clock.clockSeconds + (clock.clockRunning ? Math.floor((Date.now() - clock.clockUpdatedAt) / 1000) : 0);
+      const phase = clock.matchPhase;
+      if (phase === 'HT' || (phase === '1ST' && seconds >= 2700)) ts = '45:00';
+      else if (phase === 'FT' || (phase === '2ND' && seconds >= 5400)) ts = '90:00';
+      else ts = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+    const el = document.getElementById('timer');
+    if (el.textContent !== ts) el.textContent = ts;
+  }
+  setInterval(showClock, 250);
+
   ws.onmessage = ({ data }) => {
     const d = JSON.parse(data);
     if (d.empty === true) return;
@@ -643,7 +662,8 @@
     document.getElementById('team2-name').textContent = d.team2;
     document.getElementById('score1').textContent = d.score1;
     document.getElementById('score2').textContent = d.score2;
-    document.getElementById('timer').textContent = d.matchTimer;
+    clock = d;
+    showClock();
 
     // Phase pill
     const pill = document.getElementById('phase-pill');

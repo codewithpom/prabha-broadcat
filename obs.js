@@ -23,11 +23,12 @@ function readConfig(file = CONFIG_FILE) {
 }
 
 // Minimal obs-websocket 5 client.
-function connectObs({ port, password }) {
+function connectObs({ port, password, requestTimeout = 10000 }) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}`);
     const pending = new Map();
     let nextId = 0;
+    const closed = new Promise((done) => ws.on('close', () => done()));
     const timer = setTimeout(() => { ws.terminate(); reject(new Error('OBS did not answer')); }, 4000);
     const failAll = () => { for (const p of pending.values()) p.reject(new Error('OBS closed the connection')); pending.clear(); };
     ws.on('error', (err) => { clearTimeout(timer); reject(err); failAll(); });
@@ -42,12 +43,21 @@ function connectObs({ port, password }) {
         resolve({
           request(requestType, requestData = {}) {
             return new Promise((ok, no) => {
+              if (ws.readyState !== WebSocket.OPEN) return no(new Error('OBS closed the connection'));
               const requestId = String(++nextId);
-              pending.set(requestId, { resolve: ok, reject: no });
+              const expiry = setTimeout(() => {
+                pending.delete(requestId);
+                no(new Error(`${requestType}: OBS did not answer`));
+              }, requestTimeout);
+              pending.set(requestId, {
+                resolve: (value) => { clearTimeout(expiry); ok(value); },
+                reject: (err) => { clearTimeout(expiry); no(err); },
+              });
               ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }));
             });
           },
           close: () => ws.close(),
+          closed, // settles when the socket closes
         });
       } else if (op === 7) {
         const p = pending.get(d.requestId);
@@ -72,7 +82,7 @@ const TARGETS = {
 // The stream settings for a destination, or what is missing from .env.
 function streamTarget(name, env) {
   if (!Object.hasOwn(TARGETS, name)) return { error: 'Pick where to stream to.' };
-  if (name === 'test') return { server: 'rtmp://127.0.0.1:1935', key: 'preview' };
+  if (name === 'test') return { server: 'rtmp://127.0.0.1:1935', key: 'program' };
   if (name === 'custom') {
     const server = env.CUSTOM_RTMP_URL;
     if (!/^(rtmps?|srt):\/\//i.test(server || '')) return { error: 'Add CUSTOM_RTMP_URL (rtmp://…) to .env.' };
@@ -83,13 +93,28 @@ function streamTarget(name, env) {
   return { server, key: env[key] };
 }
 
+// One destination is streamed to directly. For several (or the test stream), OBS
+// sends one copy to the receiver on this laptop, which forwards it to each.
+function streamPlan(names, env) {
+  const chosen = [...new Set(Array.isArray(names) ? names : [])];
+  if (!chosen.length) return { error: 'Pick where to stream to.' };
+  const targets = chosen.map((name) => streamTarget(name, env));
+  const missing = targets.find((t) => t.error);
+  if (missing) return { error: missing.error };
+  if (chosen.length === 1 && chosen[0] !== 'test') return targets[0];
+  // MediaMTX takes an RTMP stream key after a "#".
+  const forward = targets.filter((t, i) => chosen[i] !== 'test')
+    .map(({ server, key }) => (key ? `${server.replace(/\/+$/, '')}#${key}` : server));
+  return { ...streamTarget('test', env), relay: true, forward };
+}
+
 // status | start | stop, for the dashboard. Returns { streaming, error? }.
 async function streamControl(action, config, target) {
   let obs;
   try {
     obs = await connectObs(config);
     let { outputActive: streaming } = await obs.request('GetStreamStatus');
-    if (action === 'start' && !streaming) {
+    if (action === 'start' && !streaming && target) {
       if (target.error) return { streaming, error: target.error };
       await obs.request('SetStreamServiceSettings', {
         streamServiceType: 'rtmp_custom',
@@ -140,9 +165,22 @@ function ensureConfig() {
   return config;
 }
 
+// OBS accepts connections a little before it can do anything with them.
+async function whenReady(obs, pause = 1000) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      await obs.request('GetSceneList');
+      return obs;
+    } catch (err) {
+      if (tries >= 60 || !/not ready/i.test(err.message)) throw err;
+      await wait(pause);
+    }
+  }
+}
+
 async function openObs(config) {
   try {
-    return await connectObs(config);
+    return await whenReady(await connectObs(config));
   } catch {
     // not running yet
   }
@@ -154,7 +192,7 @@ async function openObs(config) {
   for (let i = 0; i < 60; i += 1) {
     await wait(1000);
     try {
-      return await connectObs(config);
+      return await whenReady(await connectObs(config));
     } catch {
       // still starting
     }
@@ -201,7 +239,7 @@ async function configure(obs, env, log) {
     await obs.request('SetVideoSettings', video);
   }
   // A keyframe every 2 seconds: YouTube asks for it, and a replay can only start on one.
-  for (const [parameterName, parameterValue] of [['VBitrate', '4000'], ['RecFormat2', 'mkv'], ['UseAdvanced', 'true'], ['x264Settings', 'keyint=60 min-keyint=60']]) {
+  for (const [parameterName, parameterValue] of [['StreamEncoder', 'x264'], ['VBitrate', '4000'], ['RecFormat2', 'mkv'], ['UseAdvanced', 'true'], ['x264Settings', 'keyint=60 min-keyint=60']]) {
     await obs.request('SetProfileParameter', { parameterCategory: 'SimpleOutput', parameterName, parameterValue });
   }
 
@@ -282,7 +320,7 @@ async function main(args) {
   else console.log(`Open ${dashboard}`);
 }
 
-module.exports = { connectObs, streamControl, streamTarget, configure, chooseCamera, largestMode, readConfig, CONFIG_FILE };
+module.exports = { connectObs, whenReady, streamControl, streamTarget, streamPlan, configure, chooseCamera, largestMode, readConfig, CONFIG_FILE };
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((err) => {

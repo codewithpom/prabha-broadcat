@@ -9,6 +9,7 @@ const { connectObs, largestMode } = require('./obs');
 const VIDEO_FILE = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 const WIRELESS = 'wireless';
 const REPLAY_BUFFER_SECONDS = 30;
+const REPLAYS_KEPT = 5;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fit = { positionX: 0, positionY: 0, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: 1920, boundsHeight: 1080 };
 
@@ -35,7 +36,7 @@ const droneUrls = (dronePath, interfaces) => lanAddresses(interfaces).map((ip) =
 
 // Where to watch the test stream: a browser link, and one for VLC or ffplay.
 const watchUrls = (interfaces) => lanAddresses(interfaces).slice(0, 1)
-  .flatMap((ip) => [`http://${ip}:8888/preview`, `rtsp://${ip}:8554/preview`]);
+  .flatMap((ip) => [`http://${ip}:8888/program`, `rtsp://${ip}:8554/program`]);
 
 async function itemId(obs, sceneName, sourceName) {
   return (await obs.request('GetSceneItemId', { sceneName, sourceName })).sceneItemId;
@@ -62,7 +63,7 @@ async function setupScenes(obs, { dronePath, badge, mic }) {
   await ensure('Video', 'Video clip', 'ffmpeg_source', media);
   await ensure('Drone', 'Drone wireless', 'ffmpeg_source', {
     is_local_file: false, input: `rtsp://127.0.0.1:8554/${dronePath}`, ffmpeg_options: 'rtsp_transport=tcp',
-    reconnect_delay_sec: 2, restart_on_activate: false, close_when_inactive: false, buffering_mb: 1,
+    reconnect_delay_sec: 10, restart_on_activate: false, close_when_inactive: false, buffering_mb: 1,
   });
   await ensure('Drone', 'Drone cable', 'dshow_input', {});
   await ensureMicrophone(obs, inputs, mic);
@@ -89,9 +90,15 @@ async function ensureMicrophone(obs, inputs, wanted) {
   if (!inputs.includes(inputName)) {
     await obs.request('CreateInput', { sceneName: 'Match', inputName, inputKind: 'wasapi_input_capture', inputSettings: {} });
   }
-  if (wanted) {
+  const { inputSettings } = await obs.request('GetInputSettings', { inputName });
+  const onDefault = !inputSettings?.device_id || inputSettings.device_id === 'default';
+  if (wanted || onDefault) {
     const { propertyItems } = await obs.request('GetInputPropertiesListPropertyItems', { inputName, propertyName: 'device_id' });
-    const found = propertyItems.find((i) => i.itemName.toLowerCase().includes(wanted.toLowerCase()));
+    // The Windows default moves to Bluetooth earbuds when they connect, and their
+    // hands-free mic sounds like a bad phone call. So settle on a real device.
+    const found = wanted
+      ? propertyItems.find((i) => i.itemName.toLowerCase().includes(wanted.toLowerCase()))
+      : propertyItems.find((i) => i.itemValue !== 'default' && !/hands-?free|bluetooth/i.test(i.itemName));
     if (found) await obs.request('SetInputSettings', { inputName, inputSettings: { device_id: found.itemValue } });
   }
   for (const sceneName of ['Match', 'Replay', 'Video', 'Drone']) {
@@ -126,15 +133,22 @@ async function startReplayBuffer(obs, pause = 1500) {
 function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
   let connection = null;
   let turn = 0; // a newer button press cancels the automatic return of an older one
+  const feeds = new WeakMap(); // capture devices, listed once per connection
+  let replays = []; // replay files saved by this director, oldest first
 
   async function connect() {
     const config = readConfig();
     if (!config) throw new Error('Run npm run match first.');
     if (!connection) {
-      connection = connectObs(config).catch(() => {
+      const opening = connectObs(config).then((obs) => {
+        // Forget a dead connection, so the next call opens a new one.
+        obs.closed.then(() => { if (connection === opening) connection = null; });
+        return obs;
+      }, () => {
         connection = null;
         throw new Error('OBS is not running');
       });
+      connection = opening;
     }
     return connection;
   }
@@ -188,6 +202,19 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
     returnAfter(obs, inputName, sceneName, mine).catch(() => {});
   }
 
+  // Deletes all but the newest replays. One still in use is tried again next time.
+  function prune() {
+    const old = replays.slice(0, -REPLAYS_KEPT).filter((file) => {
+      try {
+        fs.unlinkSync(file);
+        return false;
+      } catch (err) {
+        return err.code !== 'ENOENT';
+      }
+    });
+    replays = [...old, ...replays.slice(-REPLAYS_KEPT)];
+  }
+
   const actions = {
     match: (obs) => show(obs, 'Match'),
 
@@ -200,13 +227,15 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
       const before = await last();
       await obs.request('SaveReplayBuffer');
       let file = before;
-      for (let i = 0; i < 40 && file === before; i += 1) {
+      for (let i = 0; i < 40 && (!file || file === before); i += 1) {
         // OBS now and then ignores a save, so ask once more.
         if (i === 12) await obs.request('SaveReplayBuffer');
         await wait(poll);
         file = await last();
       }
-      if (file === before) throw new Error('OBS did not save the replay');
+      if (!file || file === before) throw new Error('OBS did not save the replay');
+      if (!replays.includes(file)) replays.push(file);
+      prune();
       const length = Math.min(Math.max(Number(seconds) || 8, 3), REPLAY_BUFFER_SECONDS);
       const half = Number(speed) === 50;
       // Recorded sound is off unless asked for: the live microphone is still on.
@@ -240,11 +269,14 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
 
   // Capture devices other than the match camera: a capture card shows up here.
   async function cableFeeds(obs) {
+    if (feeds.has(obs)) return feeds.get(obs);
     const { propertyItems } = await obs.request('GetInputPropertiesListPropertyItems', { inputName: 'Drone cable', propertyName: 'video_device_id' });
     const { inputSettings } = await obs.request('GetInputSettings', { inputName: 'Camera' });
-    return propertyItems
+    const found = propertyItems
       .filter((i) => i.itemValue && i.itemValue !== inputSettings.video_device_id)
       .map((i) => ({ name: i.itemName, value: i.itemValue }));
+    feeds.set(obs, found);
+    return found;
   }
 
   // Runs a button press (if any) and reports what is on air now.
@@ -253,6 +285,8 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
     try {
       const obs = await connect();
       try {
+        // Lists the capture devices again; nothing on air changes.
+        if (action === 'devices') feeds.delete(obs);
         if (Object.hasOwn(actions, action)) {
           turn += 1;
           await actions[action](obs, turn, options);
@@ -263,6 +297,7 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
       report.scene = (await obs.request('GetCurrentProgramScene')).currentProgramSceneName;
       report.cables = await cableFeeds(obs).catch(() => []);
     } catch (err) {
+      connection?.then((obs) => obs.close(), () => {});
       connection = null;
       report.error = report.error || err.message;
     }

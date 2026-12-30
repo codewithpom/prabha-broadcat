@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
-const { streamControl, streamTarget, chooseCamera, largestMode, configure } = require('../obs');
+const { streamControl, streamTarget, streamPlan, whenReady, chooseCamera, largestMode, configure } = require('../obs');
 const { loadPage } = require('./harness');
 
 const sha = (t) => crypto.createHash('sha256').update(t).digest('base64');
@@ -43,6 +43,17 @@ test('each destination takes its address and key from .env', () => {
   assert.match(streamTarget('constructor', env).error, /Pick/);
 });
 
+test('one destination is direct; several go through the receiver', () => {
+  const env = { YOUTUBE_STREAM_KEY: 'y', FACEBOOK_STREAM_KEY: 'f', CUSTOM_RTMP_URL: 'rtmp://example.test/app/' };
+  assert.equal(streamPlan(['youtube'], env).relay, undefined);
+  const many = streamPlan(['youtube', 'facebook', 'custom', 'test'], env);
+  assert.equal(many.server, 'rtmp://127.0.0.1:1935');
+  assert.deepEqual(many.forward, ['rtmps://a.rtmps.youtube.com:443/live2#y', 'rtmps://live-api-s.facebook.com:443/rtmp#f', 'rtmp://example.test/app/']);
+  assert.deepEqual(streamPlan(['test'], env).forward, []);
+  assert.match(streamPlan(['youtube', 'twitch'], env).error, /TWITCH_STREAM_KEY/);
+  assert.match(streamPlan([], env).error, /Pick/);
+});
+
 test('the camera choice skips virtual cameras and honours CAMERA', () => {
   const items = [{ itemName: 'OBS Virtual Camera', itemValue: 'v' }, { itemName: 'Webcam C170', itemValue: 'a' }, { itemName: 'Camcorder', itemValue: 'b' }];
   assert.equal(chooseCamera(items).itemValue, 'a');
@@ -59,7 +70,7 @@ test('the Go live button needs two clicks', async () => {
   p.w.toggleLive();
   assert.equal(p.socket.sent.length, 0);
   p.w.toggleLive();
-  assert.deepEqual(p.socket.sent, [{ type: 'obs', action: 'start', token: 'tok', target: 'test' }]);
+  assert.deepEqual(p.socket.sent, [{ type: 'obs', action: 'start', token: 'tok', targets: ['test'] }]);
 });
 
 test('a camera picked inside OBS is kept on the next launch', async () => {
@@ -88,4 +99,12 @@ test('a camera picked inside OBS is kept on the next launch', async () => {
   assert.deepEqual(await run('gone', {}), { device: 'a', resized: false });
   assert.deepEqual(await run(undefined, {}), { device: 'a', resized: true });
   assert.equal((await run('b', { CAMERA: 'C170' })).device, 'a');
+});
+
+test('a just-started OBS is waited for until it is ready', async () => {
+  let asked = 0;
+  const obs = { request: async () => { asked += 1; if (asked < 3) throw new Error('GetSceneList: OBS is not ready to perform the request.'); } };
+  assert.equal(await whenReady(obs, 1), obs);
+  assert.equal(asked, 3);
+  await assert.rejects(whenReady({ request: async () => { throw new Error('OBS closed the connection'); } }, 1), /closed/);
 });

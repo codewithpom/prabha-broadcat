@@ -104,7 +104,7 @@ The overlay plays a full-screen "GOAL!" wipe, then a card with the scorer's phot
 
 ## Going live
 
-Pick where to stream next to **Go live**, then click the button twice.
+Tick one or more places under **Stream to**, then click **Go live** twice.
 
 | Choice | Put in `.env` |
 |---|---|
@@ -114,9 +114,13 @@ Pick where to stream next to **Go live**, then click the button twice.
 | Twitch | `TWITCH_STREAM_KEY` |
 | Custom RTMP | `CUSTOM_RTMP_URL`, `CUSTOM_RTMP_KEY` |
 
-`.env` is read again on every Go live. One destination at a time. The test stream is served by MediaMTX (below): the dashboard shows an `http://…:8888/preview` link for a browser and an `rtsp://…:8554/preview` link for VLC or ffplay, for any device on the same network.
+`.env` is read again on every Go live. The test stream is served by MediaMTX (below): the dashboard shows an `http://…:8888/program` link for a browser and an `rtsp://…:8554/program` link for VLC or ffplay, for any device on the same network.
 
-**Sound:** `npm run match` adds the Windows default microphone to every scene (`MIC=` in `.env` picks another by name). The laptop plays videos, adverts and replays with sound, but never the microphone, so use headphones to avoid echo.
+**Several places at once:** OBS encodes once and sends it to MediaMTX, which forwards a copy to each destination. Each one needs about 4.5 Mbps of upload, so three need about 14 Mbps. A destination that fails (wrong key, say) does not stop the others and is **not reported on the dashboard**: check each service's own live page. A single YouTube, Facebook, Twitch or custom destination is streamed to directly, without MediaMTX.
+
+**Smoothness:** the browser test stream is deliberately 15 to 20 seconds behind so it does not break up; the `rtsp://` link in VLC is quicker.
+
+**Sound:** `npm run match` adds a microphone to every scene: the first real one, never Bluetooth hands-free (`MIC=` in `.env` picks by name, and a choice made in OBS is kept). The laptop plays videos, adverts and replays with sound, but never the microphone, so use headphones to avoid echo.
 
 **Trying the drone with a phone:** install a live streaming app that accepts a custom RTMP address (for example Larix Broadcaster), enter the drone address from the dashboard, start streaming, wait for "Wi-Fi signal: receiving" and press **Drone**.
 

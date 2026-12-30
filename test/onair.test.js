@@ -28,7 +28,7 @@ test('drone addresses list Wi-Fi first and skip virtual adapters', () => {
 test('the receiver accepts only the secret path and keeps its control port local', () => {
   const config = receiverConfig('drone-abc');
   // Anyone on the network: send the drone, watch the test stream, nothing else.
-  assert.match(config, /- user: any\n {4}permissions:\n {6}- action: publish\n {8}path: drone-abc\n {6}- action: read\n {8}path: preview\napi:/);
+  assert.match(config, /- user: any\n {4}permissions:\n {6}- action: publish\n {8}path: drone-abc\n {6}- action: read\n {8}path: program\napi:/);
   assert.match(config, /apiAddress: 127\.0\.0\.1:9997/);
 });
 

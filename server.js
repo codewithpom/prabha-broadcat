@@ -7,7 +7,7 @@ const { createMedia } = require('./media');
 const obs = require('./obs');
 const { createDirector, droneUrls, watchUrls } = require('./scenes');
 const { parseEnv } = require('util');
-const { droneReady } = require('./drone');
+const { droneReady, setForwarding } = require('./drone');
 
 // Optional env file; variables already set in the environment win.
 const ENV_FILE = process.env.BROADCAST_ENV_FILE || path.join(__dirname, '.env');
@@ -36,9 +36,9 @@ const KEYS_FILE = process.env.BROADCAST_KEYS_FILE || path.join(__dirname, 'phone
 
 const STATE_FILE = process.env.BROADCAST_STATE_FILE || path.join(__dirname, 'state.json');
 const GOALS_FILE = process.env.BROADCAST_GOALS_FILE || path.join(path.dirname(STATE_FILE), 'goals.json');
-const loadSquads = createRoster(process.env.FIREBASE_DATABASE_URL, (msg) => console.log(msg));
-const ledger = createLedger(GOALS_FILE);
 const SPONSORS_DIR = process.env.BROADCAST_SPONSORS_DIR || path.join(__dirname, 'sponsors');
+const loadSquads = createRoster(process.env.FIREBASE_DATABASE_URL, (msg) => console.log(msg), SPONSORS_DIR);
+const ledger = createLedger(GOALS_FILE);
 const VIDEOS_DIR = process.env.BROADCAST_VIDEOS_DIR || path.join(__dirname, 'videos');
 const listMedia = createMedia(process.env.FIREBASE_DATABASE_URL, SPONSORS_DIR, (msg) => console.log(msg));
 const POSSESSION_TICK_MS = 1000;
@@ -357,7 +357,7 @@ async function handleOnAir(ws, message) {
 }
 
 // The dashboard's "Go live" button. The token proves it can read local files.
-let liveTarget = 'test';
+let liveTargets = [];
 
 // .env is read again on each "Go live", so a new key needs no restart.
 function streamEnv() {
@@ -372,9 +372,21 @@ async function handleObs(ws, message) {
   const config = obs.readConfig();
   if (!config) return;
   const action = ['start', 'stop'].includes(message.action) && message.token === config.token ? message.action : 'status';
-  if (action === 'start') liveTarget = String(message.target);
-  const result = await obs.streamControl(action, config, action === 'start' ? obs.streamTarget(liveTarget, streamEnv()) : undefined);
-  if (result.streaming && liveTarget === 'test') result.watch = watchUrls();
+  let plan;
+  if (action === 'start' && !(await obs.streamControl('status', config)).streaming) {
+    liveTargets = Array.isArray(message.targets) ? message.targets : [];
+    plan = obs.streamPlan(liveTargets, streamEnv());
+    if (plan.relay) {
+      try {
+        await setForwarding(plan.forward);
+      } catch {
+        plan = { error: 'The receiver (MediaMTX) is not running. Run npm run setup, then npm run match.' };
+      }
+    }
+  }
+  const result = await obs.streamControl(action, config, plan);
+  if (action === 'stop') await setForwarding([]).catch(() => {});
+  if (result.streaming && liveTargets.includes('test')) result.watch = watchUrls();
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', ...result }));
 }
 
@@ -445,7 +457,14 @@ wss.on('connection', (ws) => {
     sendRoster(ws).catch((err) => console.error('Roster send failed:', err.message));
     sendMedia(ws).catch((err) => console.error('Sponsor list failed:', err.message));
     handleObs(ws, {}).catch((err) => console.error('OBS status failed:', err.message));
-    const report = () => handleOnAir(ws, {}).catch((err) => console.error('OBS status failed:', err.message));
+    let polling = false; // a slow OBS must not pile up status polls
+    const report = () => {
+      if (polling) return;
+      polling = true;
+      handleOnAir(ws, {})
+        .catch((err) => console.error('OBS status failed:', err.message))
+        .finally(() => { polling = false; });
+    };
     report();
     const reporting = setInterval(report, 3000);
     ws.on('close', () => clearInterval(reporting));

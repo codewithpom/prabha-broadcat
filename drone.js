@@ -11,7 +11,7 @@ const EXE = path.join(DIR, process.platform === 'win32' ? 'mediamtx.exe' : 'medi
 const API = 'http://127.0.0.1:9997';
 
 // Other devices on the network may only send the drone (on its secret path) and
-// watch the test stream; everything else is for this laptop.
+// watch the program stream; everything else is for this laptop.
 const receiverConfig = (dronePath) => `logLevel: warn
 authInternalUsers:
   - user: any
@@ -25,7 +25,7 @@ authInternalUsers:
       - action: publish
         path: ${dronePath}
       - action: read
-        path: preview
+        path: program
 api: yes
 apiAddress: 127.0.0.1:9997
 rtmp: yes
@@ -36,13 +36,17 @@ rtspTransports: [tcp]
 hls: yes
 hlsAddress: :8888
 hlsVariant: mpegts
-hlsSegmentDuration: 1s
+# Smooth sound matters more than delay: keep the stream prepared and hand
+# players long pieces, so they always have plenty buffered.
+hlsAlwaysRemux: yes
+hlsSegmentDuration: 4s
+hlsSegmentCount: 10
 webrtc: no
 srt: no
 moq: no
 paths:
   ${dronePath}:
-  preview:
+  program:
 `;
 
 function startReceiver(dronePath) {
@@ -70,4 +74,15 @@ const droneReady = (dronePath, api = API) => new Promise((resolve) => {
   request.on('error', () => resolve(false));
 });
 
-module.exports = { startReceiver, droneReady, receiverConfig, EXE };
+// Tells the running receiver where to copy the program stream. Held in memory
+// only, so stream keys are never written to its settings file.
+async function setForwarding(destinations, api = API) {
+  const response = await fetch(`${api}/v3/config/paths/patch/program`, {
+    method: 'PATCH',
+    body: JSON.stringify({ forward: destinations.map((dest) => ({ dest })) }),
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) throw new Error(`the receiver refused (HTTP ${response.status})`);
+}
+
+module.exports = { startReceiver, droneReady, receiverConfig, setForwarding, EXE };

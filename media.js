@@ -10,19 +10,21 @@ const WEB_PREFIX = 'web-'; // files this module writes itself, not listed as you
 const MAX_AGE = 60 * 1000;
 const fileUrl = (name) => `sponsors/${encodeURIComponent(name)}`;
 
+// Images stored inside the database (data: URLs) are saved as files, so match messages stay small.
+// http(s) URLs are kept as they are; anything else, or a data: image when no dir is given, becomes ''.
+function toSrc(value, id, dir) {
+  if (/^https?:\/\//i.test(value)) return value;
+  const found = EMBEDDED.exec(value);
+  if (!found || !dir) return '';
+  const name = `${WEB_PREFIX}${id.replace(/[^\w-]/g, '_')}.${found[1] === 'jpeg' ? 'jpg' : found[1]}`;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), Buffer.from(found[2], 'base64'));
+  return fileUrl(name);
+}
+
 function createMedia(databaseUrl, dir, log) {
   let website = [];
   let loadedAt = 0;
-
-  // Logos stored inside the database are saved as files, so match messages stay small.
-  function toSrc(logo, id) {
-    if (/^https?:\/\//i.test(logo)) return logo;
-    const found = EMBEDDED.exec(logo);
-    if (!found) return '';
-    const name = `${WEB_PREFIX}${id.replace(/[^\w-]/g, '_')}.${found[1] === 'jpeg' ? 'jpg' : found[1]}`;
-    fs.writeFileSync(path.join(dir, name), Buffer.from(found[2], 'base64'));
-    return fileUrl(name);
-  }
 
   async function loadWebsite() {
     if (!databaseUrl || Date.now() - loadedAt < MAX_AGE) return;
@@ -33,7 +35,7 @@ function createMedia(databaseUrl, dir, log) {
         .filter(([, s]) => s && typeof s === 'object' && s.name)
         .map(([key, s]) => ({
           name: String(s.name), tier: String(s.tier || ''), kind: 'logo',
-          src: toSrc(String(s.logoUrl || ''), String(s.id || key)),
+          src: toSrc(String(s.logoUrl || ''), String(s.id || key), dir),
         }));
       loadedAt = Date.now();
     } catch (err) {
@@ -52,4 +54,4 @@ function createMedia(databaseUrl, dir, log) {
   };
 }
 
-module.exports = { createMedia };
+module.exports = { createMedia, toSrc };

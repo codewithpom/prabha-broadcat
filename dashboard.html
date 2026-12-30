@@ -40,6 +40,10 @@
   #air-note { color: var(--gold); }
   #drone-signal.good { color: var(--green); }
   #drone-url { user-select: all; }
+  .targets { position: relative; margin: 0; padding: 8px 14px; }
+  .targets summary, .targets[open] summary { margin: 0; }
+  .targets fieldset { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 10px 14px; }
+  .targets label { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 0; font-size: 13px; white-space: nowrap; color: var(--text); }
   #watch-urls { user-select: text; color: var(--green); flex-basis: 100%; }
   #watch-urls:empty { display: none; }
 
@@ -118,13 +122,16 @@
     <div class="summary"><span id="sum-score"></span><span id="sum-clock"></span></div>
     <div class="ws-status"><div class="ws-dot" id="ws-dot"></div><span id="ws-label">Connecting…</span></div>
     <span id="live-note"></span>
-    <select id="live-target" aria-label="Where to stream" style="width:auto;">
-      <option value="test">Test on this network</option>
-      <option value="youtube">YouTube</option>
-      <option value="facebook">Facebook</option>
-      <option value="twitch">Twitch</option>
-      <option value="custom">Custom RTMP</option>
-    </select>
+    <details class="targets">
+      <summary>Stream to</summary>
+      <fieldset id="live-target">
+        <label><input type="checkbox" value="test" checked> Test on this network</label>
+        <label><input type="checkbox" value="youtube"> YouTube</label>
+        <label><input type="checkbox" value="facebook"> Facebook</label>
+        <label><input type="checkbox" value="twitch"> Twitch</label>
+        <label><input type="checkbox" value="custom"> Custom RTMP</label>
+      </fieldset>
+    </details>
     <button class="btn btn-primary" id="live-btn" onclick="toggleLive()">Go live</button>
   </div>
 
@@ -477,7 +484,7 @@
     if (status) {
       streaming = !!status.streaming;
       document.getElementById('watch-urls').textContent = status.watch?.length
-        ? `Watch the test stream: ${status.watch[0]} in Safari, or ${status.watch[1]} in VLC` : '';
+        ? `Watch on this network: ${status.watch[0]} in Safari, or ${status.watch[1]} in VLC` : '';
       document.getElementById('live-target').disabled = streaming;
       document.getElementById('live-note').textContent = status.error || (streaming ? 'ON AIR' : 'Off air');
     }
@@ -500,7 +507,7 @@
       return;
     }
     showLive();
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', action: streaming ? 'stop' : 'start', token: window.OBS_TOKEN, target: document.getElementById('live-target').value }));
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', action: streaming ? 'stop' : 'start', token: window.OBS_TOKEN, targets: [...document.querySelectorAll('#live-target input:checked')].map(box => box.value) }));
   }
 
   // ─── ON AIR: replay, recorded video, drone ──────────────────────
@@ -543,6 +550,11 @@
       file: value('video-file'), feed: value('drone-feed'),
     }));
   }
+
+  // A phone plugged in after the page loaded shows up when the list is opened.
+  document.getElementById('drone-feed').addEventListener('focus', () => {
+    if (window.OBS_TOKEN && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'onair', action: 'devices', token: window.OBS_TOKEN }));
+  });
 
   function openTab(name) {
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
