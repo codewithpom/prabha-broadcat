@@ -19,11 +19,29 @@ npm start -- --fresh   # start a new match
 
 Leave out `--fresh` to resume a match after a server restart.
 
+## OBS, set up for you
+
+```bash
+npm run match -- --fresh
+```
+
+This starts OBS, builds the `Match` scene (webcam with the overlay on top, advert sound routed into the stream, computer sounds muted), starts the server and opens the dashboard. Run `npm run tunnel` in a second terminal for the phones. Leave out `--fresh` to resume a match.
+
+**Once per computer:** download the Windows x64 **zip** from [OBS releases](https://github.com/obsproject/obs-studio/releases/latest), extract it to `%LOCALAPPDATA%\prabha-broadcast\obs` (or set `OBS_DIR` in your shell), and add an empty file there named `portable_mode.txt`.
+
+**To stream:** put `YOUTUBE_STREAM_KEY=` in `.env` (YouTube Studio, Go live, Stream key) and run `npm run match` again. Then press **Go live** on the dashboard, twice. **End stream** works the same way. Keep the key secret: anyone with it can stream to your channel.
+
+- `CAMERA=` in `.env` picks a camera by part of its name and overrides OBS. Without it, the camera picked in OBS is kept (the first real camera on a fresh setup), at its largest picture size.
+- Output is 720p at 30 frames a second, 4000 kbps. The microphone is the Windows default.
+- `npm run match -- --setup-only` prepares OBS without starting anything else.
+- `obs-local.json` and `local-token.js` are generated passwords. They are not in Git.
+- If Windows asks about network access for OBS, choose Cancel: the setup only needs this computer.
+
 ## Match-day checklist
 
 1. Fill in `.env` (only needed for website sync), including this match's ID.
-2. `npm start -- --fresh`, then `npm run tunnel`.
-3. Open the dashboard and overlay. Put the **home team on the left** (Home Team field).
+2. `npm run match -- --fresh`, then `npm run tunnel`.
+3. On the dashboard, put the **home team on the left** (Home Team field).
 4. Press any dashboard control. The phone pages refuse taps until then.
 5. Send the two printed links to the tracker.
 6. Press **Full-Time** when the match ends. This marks the match finished on the website.
@@ -41,11 +59,34 @@ phones ──Cloudflare tunnel──HTTP 8787┘    └──cloud.js──HTTPS
 | `server.js` | Holds the match state, relays it, saves it, runs both ports, counts possession |
 | `dashboard.html` | Operator controls: teams, score, clock, cards, subs, sponsor, stats |
 | `overlay.html` | Scorebug, stats board, sponsor bar, goal / sub / card banners |
+| `obs.js` | Sets up and controls OBS (`npm run match`) |
+| `media.js` | Lists adverts: files in `sponsors/` and website sponsors |
+| `roster.js` | Reads team squads from the website and keeps the tournament goal record |
 | `phone.js`, `phone.html` | The two phone pages and their small HTTP API |
 | `cloud.js` | Writes score, status and stats to Firebase |
 | `tunnel.js` | Starts a Cloudflare Quick Tunnel and prints the phone links |
 | `test/` | Tests (`npm test`) |
 | `WEBSITE-STATS.md` | Changes the match website still needs |
+
+## Goals and the scorer card
+
+1. Pick each side's **Website team** on the dashboard. This loads its squad and crest, and sets the short name (edit it if you like).
+2. Pick the scorer next to that team, then press **+1 Goal**. For someone not listed, type the name instead.
+
+The overlay plays a full-screen "GOAL!" wipe, then a card with the scorer's photo (or initials), crest, name, minute, position, bio, goals this match and tournament goals. Anything the website does not have is left out, so add photos, positions and bios to the team rosters there.
+
+- Squads need only `FIREBASE_DATABASE_URL` in `.env` (no login). They are re-read when the dashboard is opened.
+- Tournament goals are counted by this app, in `goals.json`, only for goals entered on this computer. They are not sent to the website. **Delete `goals.json` after rehearsals**, or practice goals will count.
+- **-1** also removes that team's latest goal from the count.
+- Colors are red (`#c8102e`), dark red (`#7a0c1c`), gold (`#f5c542`) and cream (`#fff4d6`).
+
+## Sponsors and adverts
+
+- **Sponsor bar:** type the text, optionally pick a logo, then **Deploy Banner**. Goal, sub and card banners move up to clear it.
+- **Full screen advert:** pick an advert and a length, then **Go Full Screen**. **End Advert** stops it, and so does scoring a goal.
+- Adverts come from two places: the sponsors listed on the website (shown as a logo card), and your own files in `sponsors/` (shown edge to edge). Use 1920 x 1080 `png`, `jpg`, `webp`, `gif`, `svg`, `mp4` or `webm`.
+- `sponsors/` is created when the dashboard first connects and is not in Git. Reload the dashboard after adding files.
+- Videos loop until the advert ends. In OBS they play with sound; in a normal browser they may be muted.
 
 ## Phone links
 
@@ -100,6 +141,8 @@ For a rehearsal, create a throwaway match on the website and use its ID.
 | `BROADCAST_PORT` | 8080 | The HTML pages expect 8080, so change them too |
 | `BROADCAST_PHONE_PORT` | 8787 | Set it in the shell for both `npm start` and `npm run tunnel` (the tunnel does not read `.env`) |
 | `BROADCAST_STATE_FILE` | `state.json` | Saved match |
+| `BROADCAST_GOALS_FILE` | `goals.json` | Tournament goal record |
+| `BROADCAST_SPONSORS_DIR` | `sponsors/` | The overlay only loads files from `sponsors/` |
 | `BROADCAST_KEYS_FILE` | `phone-keys.json` | Phone link keys |
 | `BROADCAST_KEY_POSSESSION`, `BROADCAST_KEY_STATS` | random | Fixed keys, must differ |
 | `BROADCAST_ENV_FILE` | `.env` | Settings file read by the server |
@@ -126,15 +169,18 @@ For a rehearsal, create a throwaway match on the website and use its ID.
 - Message flags: `replay` means restored state (fire no banners), `empty` means nothing is stored, `fresh` means a saved match was discarded.
 - `goalTrigger`, `subTrigger` and `cardTrigger` are timestamps; a new value fires a banner.
 - `shots1` / `shots2` are shots **on target**. `shotsTotal1` / `shotsTotal2` are all shots.
+- A client that connects with the WebSocket subprotocol `dashboard` also receives one `{"type":"roster"}` message (squads and earlier goals). It is not part of the match state.
 - To add a field: add it to `state` in `dashboard.html`, restore it in the dashboard UI, render it in `overlay.html`. If a phone can change it, add it to `STAT_FIELDS` in `server.js`; for the website, add it in `cloud.js`.
+- WebSocket connections from web pages are refused, except `http://absolute`, which is how OBS loads a local file. Do not remove that exception.
 - The server must stay bound to `127.0.0.1`. The phone port must expose nothing beyond its two pages and API.
 
 ## Open work
 
 - The match website does not yet show shots on target or corners, or stats in its live section. See `WEBSITE-STATS.md`.
-- Not yet rehearsed with OBS, a real phone on mobile data, or the real Firebase project.
+- Not yet rehearsed with a live YouTube stream, a real phone on mobile data, or the real Firebase project.
 - The local WebSocket port has no password, so any program on the computer can connect.
 - Goal and card events are not sent to the website.
+- The website team rosters have no photos or bios yet, and few positions.
 
 ## License
 

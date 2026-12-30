@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>Broadcast Overlay</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   body {
@@ -26,8 +26,8 @@
   #phase-pill {
     position: absolute;
     top: -22px; left: 14px;
-    background: #00ffcc;
-    color: #040e26;
+    background: #f5c542;
+    color: #1c0306;
     font-size: 10px;
     font-weight: 900;
     letter-spacing: 2px;
@@ -44,9 +44,9 @@
   #scorebug {
     display: flex;
     align-items: stretch;
-    background: linear-gradient(135deg, #040e26 0%, #0b1a4d 100%);
-    border: 2px solid #00ffcc;
-    box-shadow: 0 0 20px rgba(0,255,204,0.25), inset 0 1px 0 rgba(255,255,255,0.05);
+    background: linear-gradient(135deg, #1c0306 0%, #7a0c1c 100%);
+    border: 2px solid #f5c542;
+    box-shadow: 0 0 20px rgba(245,197,66,0.25), inset 0 1px 0 rgba(255,255,255,0.05);
     border-radius: 4px;
     overflow: hidden;
   }
@@ -82,21 +82,21 @@
     display: flex;
     align-items: center;
     background: rgba(0,0,0,0.3);
-    border-left: 1px solid rgba(0,255,204,0.2);
-    border-right: 1px solid rgba(0,255,204,0.2);
+    border-left: 1px solid rgba(245,197,66,0.2);
+    border-right: 1px solid rgba(245,197,66,0.2);
   }
   .score-box {
     font-size: 30px;
     font-weight: 900;
     padding: 8px 16px;
     background: white;
-    color: #040e26;
+    color: #1c0306;
     line-height: 1;
   }
   .score-sep {
     font-size: 13px;
     font-weight: 700;
-    color: #00ffcc;
+    color: #f5c542;
     padding: 0 10px;
   }
 
@@ -105,13 +105,13 @@
     align-items: center;
     gap: 6px;
     padding: 8px 16px;
-    border-left: 1px solid rgba(0,255,204,0.25);
+    border-left: 1px solid rgba(245,197,66,0.25);
     background: rgba(0,0,0,0.2);
   }
   #timer {
     font-size: 22px;
     font-weight: 800;
-    color: #00ffcc;
+    color: #f5c542;
     letter-spacing: 1px;
     font-variant-numeric: tabular-nums;
   }
@@ -126,72 +126,90 @@
     display: none;
   }
 
-  /* ─── GOAL BANNER ───────────────────────────────────────────── */
+  /* ─── GOAL SEQUENCE ─────────────────────────────────────────── */
+  /* Slanted colour wipes that cross the screen as the goal lands */
+  #goal-flash { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 19; }
+  #goal-flash i { position: absolute; top: -10%; height: 120%; width: 60%; left: -90%; transform: skewX(-18deg); }
+  #goal-flash i:nth-child(1) { background: #c8102e; }
+  #goal-flash i:nth-child(2) { background: #f5c542; width: 22%; }
+  #goal-flash i:nth-child(3) { background: #7a0c1c; }
+  #goal-flash b {
+    position: absolute; top: 38%; left: 0; width: 100%; text-align: center;
+    font: 400 230px/1 'Anton', Impact, sans-serif; letter-spacing: 34px; color: #fff4d6;
+    text-shadow: 0 10px 0 #c8102e, 0 0 60px rgba(245,197,66,0.8); opacity: 0;
+  }
+  #goal-flash.go i { animation: wipe 1.25s cubic-bezier(0.7,0,0.2,1) forwards; }
+  #goal-flash.go i:nth-child(2) { animation-delay: 0.1s; }
+  #goal-flash.go i:nth-child(3) { animation-delay: 0.2s; }
+  #goal-flash.go b { animation: slam 1.7s cubic-bezier(0.19,1,0.22,1) 0.25s forwards; }
+  @keyframes wipe { to { left: 150%; } }
+  @keyframes slam {
+    0% { opacity: 0; transform: scale(2.6); }
+    25%, 75% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(0.92) translateY(60px); }
+  }
+
   #goal-banner {
     position: absolute;
-    bottom: -200px;
+    bottom: -320px;
     left: 50%; transform: translateX(-50%);
-    width: 700px;
-    background: linear-gradient(135deg, #020a1e 0%, #0a1745 50%, #020a1e 100%);
-    border: 3px solid #00ffcc;
-    border-radius: 8px;
-    box-shadow: 0 0 40px rgba(0,255,204,0.5), 0 20px 60px rgba(0,0,0,0.6);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 18px 40px;
-    opacity: 0;
-    visibility: hidden;
-    z-index: 20;
-    overflow: hidden;
+    width: 1100px; height: 230px;
+    display: flex; align-items: stretch;
+    background: linear-gradient(105deg, #140204 0%, #7a0c1c 55%, #c8102e 100%);
+    border-bottom: 6px solid #f5c542;
+    box-shadow: 0 0 50px rgba(200,16,46,0.55), 0 24px 60px rgba(0,0,0,0.65);
+    clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%);
+    opacity: 0; visibility: hidden;
+    z-index: 20; overflow: hidden;
   }
-  #goal-banner::before {
-    content: '';
-    position: absolute;
-    top: 0; left: -100%;
-    width: 60%; height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(0,255,204,0.07), transparent);
-    animation: shine 3s ease-in-out infinite;
+  #goal-banner::after {
+    content: ''; position: absolute; top: 0; left: -40%; width: 25%; height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255,244,214,0.22), transparent);
   }
-  @keyframes shine { to { left: 150%; } }
-  .goal-word {
-    font-size: 52px;
-    font-weight: 900;
-    letter-spacing: 10px;
-    color: white;
-    text-shadow: 0 0 15px #00ffcc, 0 0 30px rgba(0,255,204,0.4);
-    animation: goalPulse 0.8s ease-in-out infinite alternate;
-    line-height: 1;
-  }
-  @keyframes goalPulse {
-    from { text-shadow: 0 0 10px #00ffcc; }
-    to   { text-shadow: 0 0 25px #00ffcc, 0 0 50px rgba(0,255,204,0.6), 0 0 2px white; }
-  }
-  .goal-scorer-name {
-    font-size: 20px;
-    font-weight: 700;
-    color: #00ffcc;
-    letter-spacing: 3px;
-    margin-top: 6px;
-    text-transform: uppercase;
-  }
-  .goal-scorer-pos {
-    font-size: 11px; font-weight: 900;
-    letter-spacing: 2.5px; text-transform: uppercase;
-    background: #00ffcc; color: #040e26;
-    padding: 3px 10px; border-radius: 2px;
-    margin-top: 6px;
-    display: none;
-  }
-  .animate-goal { animation: popGoal 7s cubic-bezier(0.19,1,0.22,1) forwards; }
+  .animate-goal { animation: popGoal 9s cubic-bezier(0.19,1,0.22,1) 1.3s both; }
   @keyframes popGoal {
-    0%   { bottom: -200px; opacity: 0; visibility: visible; transform: translateX(-50%) scale(0.85); }
-    8%   { bottom: calc(80px + var(--lift, 0px)); opacity: 1; transform: translateX(-50%) scale(1.04); }
-    12%  { bottom: calc(70px + var(--lift, 0px)); transform: translateX(-50%) scale(1); }
-    85%  { bottom: calc(70px + var(--lift, 0px)); opacity: 1; transform: translateX(-50%) scale(1); }
-    100% { bottom: -200px; opacity: 0; transform: translateX(-50%) scale(0.9); visibility: hidden; }
+    0%   { bottom: -320px; opacity: 0; visibility: visible; }
+    7%, 93% { bottom: calc(70px + var(--floor, 0px) + var(--lift, 0px)); opacity: 1; visibility: visible; }
+    100% { bottom: -320px; opacity: 0; visibility: hidden; }
   }
+  .animate-goal::after { animation: sheen 2.4s ease-in-out 2.4s 3; }
+  @keyframes sheen { to { left: 140%; } }
+
+  #goal-portrait {
+    position: relative; flex: 0 0 250px; background: #f5c542;
+    display: flex; align-items: center; justify-content: center;
+    clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
+  }
+  #goal-monogram { font: 400 104px/1 'Anton', Impact, sans-serif; color: #7a0c1c; letter-spacing: 3px; }
+  #goal-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  .goal-info { flex: 1; min-width: 0; padding: 22px 26px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .goal-team { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 900; letter-spacing: 4px; color: #f5c542; text-transform: uppercase; }
+  #goal-crest { height: 34px; width: 46px; object-fit: contain; background: #fff4d6; border-radius: 3px; padding: 2px; display: none; }
+  .goal-scorer-name {
+    font: 400 58px/1.08 'Anton', Impact, sans-serif; letter-spacing: 1.5px; color: #fff4d6;
+    text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .goal-scorer-name span { display: inline-block; white-space: pre; }
+  .goal-sub { display: flex; align-items: center; gap: 12px; min-height: 22px; }
+  .goal-scorer-pos { font-size: 12px; font-weight: 900; letter-spacing: 2.5px; text-transform: uppercase; background: #f5c542; color: #1c0306; padding: 4px 11px; display: none; }
+  #goal-bio { font-size: 15px; font-weight: 600; color: #ffe3b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .goal-stats { display: flex; align-items: stretch; padding-right: 46px; }
+  .goal-stat { width: 138px; display: none; flex-direction: column; align-items: center; justify-content: center; border-left: 2px solid rgba(245,197,66,0.45); }
+  .goal-stat strong { font: 400 66px/1 'Anton', Impact, sans-serif; color: #f5c542; font-variant-numeric: tabular-nums; }
+  .goal-stat em { font-style: normal; font-size: 11px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; color: #fff4d6; text-align: center; margin-top: 8px; line-height: 1.5; }
+
+  /* Contents arrive one after another once the card is in */
+  .animate-goal #goal-portrait { animation: slideIn 0.7s cubic-bezier(0.19,1,0.22,1) 1.55s both; }
+  .animate-goal .goal-team     { animation: rise 0.6s cubic-bezier(0.19,1,0.22,1) 1.75s both; }
+  .animate-goal .goal-scorer-name span { animation: drop 0.55s cubic-bezier(0.175,0.885,0.32,1.4) both; animation-delay: calc(1.9s + var(--i) * 35ms); }
+  .animate-goal .goal-sub      { animation: rise 0.6s cubic-bezier(0.19,1,0.22,1) 2.3s both; }
+  .animate-goal .goal-stat     { animation: rise 0.6s cubic-bezier(0.19,1,0.22,1) 2.45s both; }
+  .animate-goal .goal-stat + .goal-stat { animation-delay: 2.65s; }
+  @keyframes slideIn { from { transform: translateX(-110%); } to { transform: none; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+  @keyframes drop { from { opacity: 0; transform: translateY(-46px) rotate(-9deg); } to { opacity: 1; transform: none; } }
+
+  body.goal-live #sponsor-banner { bottom: -160px; }
 
   /* ─── SUBSTITUTION BANNER ───────────────────────────────────── */
   #sub-banner {
@@ -199,7 +217,7 @@
     bottom: -200px;
     left: 50%; transform: translateX(-50%);
     width: 780px; height: 120px;
-    background: rgba(4, 12, 32, 0.96);
+    background: rgba(28,3,6,0.96);
     border: 2px solid #10b981;
     border-radius: 6px;
     box-shadow: 0 0 25px rgba(16,185,129,0.3), 0 20px 50px rgba(0,0,0,0.6);
@@ -261,7 +279,7 @@
     bottom: -200px;
     left: 50%; transform: translateX(-50%);
     width: 580px; height: 110px;
-    background: #040e26;
+    background: #1c0306;
     border-radius: 6px;
     box-shadow: 0 20px 50px rgba(0,0,0,0.7);
     display: flex;
@@ -308,40 +326,66 @@
   /* ─── SHARED POPUP ANIMATION ────────────────────────────────── */
   @keyframes popBanner {
     0%   { bottom: -200px; opacity: 0; visibility: visible; }
-    7%   { bottom: calc(70px + var(--lift, 0px)); opacity: 1; }
-    93%  { bottom: calc(70px + var(--lift, 0px)); opacity: 1; }
+    7%   { bottom: calc(70px + var(--floor, 0px) + var(--lift, 0px)); opacity: 1; }
+    93%  { bottom: calc(70px + var(--floor, 0px) + var(--lift, 0px)); opacity: 1; }
     100% { bottom: -200px; opacity: 0; visibility: hidden; }
   }
 
   /* ─── SPONSOR BANNER ────────────────────────────────────────── */
   #sponsor-banner {
     position: absolute;
-    bottom: -160px;
+    bottom: -200px;
     left: 50%; transform: translateX(-50%);
-    width: 760px; height: 72px;
-    background: linear-gradient(90deg, #040e26 0%, #0d1f5e 50%, #040e26 100%);
-    border: 2px solid #00ffcc;
-    border-radius: 5px;
+    width: 1400px; height: 130px;
+    background: linear-gradient(90deg, #1c0306 0%, #7a0c1c 50%, #1c0306 100%);
+    border: 3px solid #f5c542;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 18px;
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    box-shadow: 0 0 20px rgba(0,255,204,0.2);
+    gap: 34px;
+    padding: 0 40px;
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    box-shadow: 0 0 30px rgba(245,197,66,0.3), 0 16px 40px rgba(0,0,0,0.5);
     transition: bottom 0.55s cubic-bezier(0.175,0.885,0.32,1.275), opacity 0.3s ease;
     z-index: 10;
   }
   #sponsor-banner.show { bottom: 30px; }
   #sponsor-label {
-    font-size: 9px; font-weight: 900;
-    letter-spacing: 3px; color: #00ffcc;
+    font-size: 15px; font-weight: 900;
+    letter-spacing: 4px; color: #f5c542;
     text-transform: uppercase;
-    border: 1px solid rgba(0,255,204,0.4);
-    padding: 2px 8px; border-radius: 2px;
+    border: 2px solid rgba(245,197,66,0.5);
+    padding: 5px 14px; border-radius: 3px;
   }
-  #sponsor-text { color: white; }
+  #sponsor-logo { height: 96px; max-width: 260px; object-fit: contain; background: #fff4d6; border-radius: 6px; padding: 6px 10px; display: none; }
+  #sponsor-text { color: white; overflow: hidden; text-overflow: ellipsis; }
+  /* Other banners sit above the sponsor bar while it is showing */
+  body.sponsor-live:not(.goal-live) { --floor: 110px; }
+
+  /* ─── FULL SCREEN ADVERT ────────────────────────────────────── */
+  #ad-screen {
+    position: absolute; inset: 0; z-index: 40;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px;
+    background: radial-gradient(circle at 50% 40%, #7a0c1c 0%, #1c0306 75%);
+    visibility: hidden; clip-path: polygon(0 0, 0 0, -20% 100%, -20% 100%);
+    transition: clip-path 0.7s cubic-bezier(0.7,0,0.2,1), visibility 0s 0.7s;
+  }
+  #ad-screen.show { visibility: visible; clip-path: polygon(0 0, 120% 0, 100% 100%, -20% 100%); transition: clip-path 0.7s cubic-bezier(0.7,0,0.2,1); }
+  #ad-kicker { font-size: 26px; font-weight: 900; letter-spacing: 12px; color: #f5c542; text-transform: uppercase; }
+  #ad-plate { background: #fff4d6; border-radius: 16px; padding: 50px 70px; box-shadow: 0 30px 80px rgba(0,0,0,0.6); display: none; }
+  #ad-image { display: block; width: 760px; height: 420px; object-fit: contain; }
+  #ad-name { max-width: 1600px; text-align: center; font: 400 90px/1.15 'Anton', Impact, sans-serif; color: #fff4d6; text-transform: uppercase; letter-spacing: 2px; }
+  #ad-video { display: none; }
+  #ad-screen.show #ad-plate, #ad-screen.show #ad-name { animation: adIn 0.8s cubic-bezier(0.19,1,0.22,1) 0.35s both; }
+  @keyframes adIn { from { opacity: 0; transform: translateY(50px) scale(0.94); } to { opacity: 1; transform: none; } }
+  /* Your own adverts fill the whole screen */
+  #ad-screen.full #ad-kicker, #ad-screen.full #ad-name { display: none; }
+  #ad-screen.full #ad-plate { background: none; padding: 0; border-radius: 0; box-shadow: none; }
+  #ad-screen.full #ad-image, #ad-screen.full #ad-video { width: 1920px; height: 1080px; object-fit: contain; }
 
   /* ─── STATS BOARD ───────────────────────────────────────────── */
   #stats-board {
@@ -349,18 +393,18 @@
     top: 1200px;
     left: 50%; transform: translateX(-50%);
     width: 680px;
-    background: linear-gradient(160deg, #040c24 0%, #0a1845 100%);
-    border: 2px solid #00ffcc;
+    background: linear-gradient(160deg, #1c0306 0%, #560913 100%);
+    border: 2px solid #f5c542;
     border-radius: 10px;
-    box-shadow: 0 25px 60px rgba(0,0,0,0.8), 0 0 40px rgba(0,255,204,0.1);
+    box-shadow: 0 25px 60px rgba(0,0,0,0.8), 0 0 40px rgba(245,197,66,0.1);
     overflow: hidden;
     transition: top 0.65s cubic-bezier(0.19,1,0.22,1);
     z-index: 25;
   }
   #stats-board.show { top: 280px; }
   .stats-header-bar {
-    background: linear-gradient(90deg, #00ffcc, #00e6b8);
-    color: #040c24;
+    background: linear-gradient(90deg, #f5c542, #e0a81e);
+    color: #1c0306;
     font-size: 12px; font-weight: 900;
     letter-spacing: 3px; text-transform: uppercase;
     text-align: center;
@@ -369,7 +413,7 @@
   .stats-teams-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    border-bottom: 1px solid rgba(0,255,204,0.15);
+    border-bottom: 1px solid rgba(245,197,66,0.15);
   }
   .stats-team-label {
     text-align: center;
@@ -377,7 +421,7 @@
     letter-spacing: 2px;
     padding: 8px;
   }
-  .stats-team-label.home { color: #00ffcc; border-right: 1px solid rgba(0,255,204,0.15); }
+  .stats-team-label.home { color: #f5c542; border-right: 1px solid rgba(245,197,66,0.15); }
   .stats-team-label.away { color: #e5e7eb; }
   .stats-row {
     display: grid;
@@ -388,13 +432,13 @@
   }
   .stats-row:last-child { border-bottom: none; }
   .stat-val { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
-  .stat-val.home { color: #00ffcc; text-align: left; }
+  .stat-val.home { color: #f5c542; text-align: left; }
   .stat-val.away { color: #e5e7eb; text-align: right; }
   .stat-label {
     text-align: center;
     font-size: 11px; font-weight: 700;
     text-transform: uppercase; letter-spacing: 1px;
-    color: #6b7280;
+    color: #d8a7ad;
   }
   .poss-bar-wrap {
     display: grid;
@@ -409,7 +453,7 @@
   }
   .poss-bar-fill {
     height: 100%;
-    background: linear-gradient(90deg, #00ffcc, #0099cc);
+    background: linear-gradient(90deg, #f5c542, #c8102e);
     border-radius: 3px;
     transition: width 0.5s ease;
   }
@@ -480,11 +524,27 @@
   </div>
 </div>
 
-<!-- ─── GOAL BANNER ───────────────────────────────────────────── -->
+<!-- ─── FULL SCREEN ADVERT ────────────────────────────────────── -->
+<div id="ad-screen">
+  <div id="ad-kicker">Our Sponsor</div>
+  <div id="ad-plate"><img id="ad-image" alt=""></div>
+  <video id="ad-video" loop playsinline></video>
+  <div id="ad-name"></div>
+</div>
+
+<!-- ─── GOAL SEQUENCE ─────────────────────────────────────────── -->
+<div id="goal-flash"><i></i><i></i><i></i><b>GOAL!</b></div>
 <div id="goal-banner">
-  <div class="goal-word">GOAL!</div>
-  <div class="goal-scorer-name" id="goal-team-name">TEAM NAME</div>
-  <div class="goal-scorer-pos" id="goal-scorer-pos"></div>
+  <div id="goal-portrait"><span id="goal-monogram"></span><img id="goal-photo" alt=""></div>
+  <div class="goal-info">
+    <div class="goal-team"><img id="goal-crest" alt=""><span id="goal-kicker">GOAL</span></div>
+    <div class="goal-scorer-name" id="goal-team-name">TEAM NAME</div>
+    <div class="goal-sub"><span class="goal-scorer-pos" id="goal-scorer-pos"></span><span id="goal-bio"></span></div>
+  </div>
+  <div class="goal-stats">
+    <div class="goal-stat" id="goal-match-box"><strong id="goal-match">0</strong><em>Goals<br>this match</em></div>
+    <div class="goal-stat" id="goal-total-box"><strong id="goal-total">0</strong><em>Tournament<br>goals</em></div>
+  </div>
 </div>
 
 <!-- ─── SUBSTITUTION BANNER ───────────────────────────────────── -->
@@ -526,6 +586,7 @@
 <!-- ─── SPONSOR BANNER ────────────────────────────────────────── -->
 <div id="sponsor-banner">
   <span id="sponsor-label">Sponsor</span>
+  <img id="sponsor-logo" alt="">
   <span id="sponsor-text">Sponsor Name Here</span>
 </div>
 
@@ -551,12 +612,15 @@
       const goalTriggerFired = d.goalTrigger && d.goalTrigger !== lastGoalTrigger;
       if (goalTriggerFired) {
         lastGoalTrigger = d.goalTrigger;
-        const teamName = d.goalTeam === 'team1' ? d.team1 : d.team2;
-        triggerGoal(teamName, d.goalScorer || '', d.goalScorerPosition || '');
+        triggerGoal({
+          team: d.goalTeam === 'team1' ? d.team1 : d.team2, name: d.goalScorer, position: d.goalScorerPosition,
+          photo: d.goalScorerPhoto, bio: d.goalScorerBio, crest: d.goalCrest, minute: d.goalMinute,
+          matchGoals: d.goalMatchCount, totalGoals: d.goalTournamentCount,
+        });
       } else if (d.score1 > prevScore1) {
-        triggerGoal(d.team1, '', '');
+        triggerGoal({ team: d.team1 });
       } else if (d.score2 > prevScore2) {
-        triggerGoal(d.team2, '', '');
+        triggerGoal({ team: d.team2 });
       }
       prevScore1 = d.score1;
       prevScore2 = d.score2;
@@ -616,6 +680,9 @@
       spBanner.classList.remove('show');
     }
     spBanner.style.opacity = d.sponsorOpacity ?? 1;
+    document.body.classList.toggle('sponsor-live', !!d.showSponsor);
+    setSponsorLogo(d.barLogo || '');
+    renderAd(d);
 
     // Stats board
     document.getElementById('stats-t1-label').textContent = d.team1;
@@ -663,6 +730,7 @@
   function releaseBanner(el, cls) {
     el.classList.remove(cls);
     el.style.removeProperty('--lift');
+    if (el.id === 'goal-banner') document.body.classList.remove('goal-live');
     const i = activeBanners.findIndex(s => s.el === el);
     if (i >= 0) activeBanners.splice(i, 1);
   }
@@ -684,12 +752,106 @@
     });
   });
 
-  function triggerGoal(teamName, scorerName, position) {
-    document.getElementById('goal-team-name').textContent = scorerName || teamName;
-    const posEl = document.getElementById('goal-scorer-pos');
+  const byId = (id) => document.getElementById(id);
+
+  // Shows an image only for a web address, and only once it has loaded.
+  function setImage(img, src) {
+    img.style.display = 'none';
+    img.onload = () => { img.style.display = 'block'; };
+    if (/^https?:\/\//i.test(src || '')) img.src = src;
+    else img.removeAttribute('src');
+  }
+
+  // Only web addresses and files directly inside sponsors/ are loaded.
+  const safeSrc = (src) => (/^(https?:\/\/|sponsors\/[^\/\\]+$)/i.test(src || '') ? src : '');
+
+  let barLogo = '';
+  function setSponsorLogo(src) {
+    if (src === barLogo) return;
+    barLogo = src;
+    setImage(byId('sponsor-logo'), src);
+  }
+
+  let adKey = '', adTimer = null;
+  function renderAd(d) {
+    const screen = byId('ad-screen');
+    const video = byId('ad-video');
+    const ad = d.ad || {};
+    const left = d.adEndsAt ? d.adEndsAt - Date.now() : Infinity;
+    const live = !!d.showAd && !!d.ad && left > 0;
+    const key = live ? `${ad.src}|${ad.name}|${d.adEndsAt}` : '';
+    if (key === adKey) return; // state repeats every second; do not restart the advert
+    adKey = key;
+    clearTimeout(adTimer);
+    const stop = () => { screen.classList.remove('show'); try { video.pause(); } catch (e) { /* nothing playing */ } };
+    if (!live) return stop();
+
+    const src = safeSrc(ad.src);
+    const isVideo = ad.kind === 'video' && !!src;
+    screen.classList.toggle('full', ad.kind === 'image' || isVideo);
+    byId('ad-kicker').textContent = ad.tier ? `${ad.tier} Sponsor` : 'Our Sponsor';
+    byId('ad-name').textContent = ad.name || '';
+    const plate = byId('ad-plate');
+    const img = byId('ad-image');
+    plate.style.display = 'none';
+    img.onload = () => { plate.style.display = 'block'; };
+    if (src && !isVideo) img.src = src;
+    else img.removeAttribute('src');
+    video.style.display = isVideo ? 'block' : 'none';
+    if (isVideo) {
+      video.src = src;
+      video.muted = false;
+      // A normal browser only autoplays muted video; OBS plays it with sound.
+      try { video.play()?.catch(() => { video.muted = true; video.play(); }); } catch (e) { /* no video support */ }
+    } else {
+      video.removeAttribute('src');
+    }
+    screen.classList.add('show');
+    if (left !== Infinity) adTimer = setTimeout(stop, left);
+  }
+
+  function countUp(id, boxId, value) {
+    const el = byId(id);
+    byId(boxId).style.display = value > 0 ? 'flex' : 'none';
+    el.textContent = value > 0 ? value : 0;
+    if (!(value > 1) || !window.requestAnimationFrame) return;
+    let start = null;
+    const step = (t) => {
+      start = start ?? t;
+      const k = Math.min(1, Math.max(0, (t - start - 2600) / 700));
+      el.textContent = Math.round(value * k);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function triggerGoal({ team, name, position, photo, bio, crest, minute, matchGoals, totalGoals }) {
+    const title = name || team || '';
+    const titleEl = byId('goal-team-name');
+    titleEl.replaceChildren(...[...title].map((ch, i) => {
+      const s = document.createElement('span');
+      s.textContent = ch;
+      s.style.setProperty('--i', i);
+      return s;
+    }));
+    titleEl.style.fontSize = title.length > 26 ? '38px' : title.length > 18 ? '46px' : '';
+    byId('goal-kicker').textContent = [name ? team : 'GOAL', minute ? minute + "'" : ''].filter(Boolean).join('  ·  ');
+    byId('goal-monogram').textContent = title.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    const posEl = byId('goal-scorer-pos');
     posEl.textContent = position || '';
     posEl.style.display = position ? 'inline-block' : 'none';
-    fireBanner(document.getElementById('goal-banner'), 'animate-goal', 130);
+    byId('goal-bio').textContent = bio || '';
+    setImage(byId('goal-photo'), photo);
+    setImage(byId('goal-crest'), crest);
+    countUp('goal-match', 'goal-match-box', name ? matchGoals : 0);
+    countUp('goal-total', 'goal-total-box', name ? totalGoals : 0);
+
+    const flash = byId('goal-flash');
+    flash.classList.remove('go');
+    void flash.offsetWidth;
+    flash.classList.add('go');
+    document.body.classList.add('goal-live');
+    fireBanner(byId('goal-banner'), 'animate-goal', 236);
   }
 
   function triggerSub(outNum, outName, outPos, inNum, inName, inPos) {

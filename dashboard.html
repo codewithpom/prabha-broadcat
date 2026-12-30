@@ -7,14 +7,14 @@
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
-    --accent: #00ffcc;
-    --accent-dim: #00ccaa;
-    --bg: #0d1117;
-    --panel: #161b22;
-    --panel-border: #21262d;
-    --panel-hover: #1c2129;
+    --accent: #f5c542;
+    --accent-dim: #d9a520;
+    --bg: #160305;
+    --panel: #26070b;
+    --panel-border: #4a1219;
+    --panel-hover: #31090f;
     --text: #e6edf3;
-    --text-dim: #8b949e;
+    --text-dim: #d3a3a8;
     --red: #f85149;
     --red-dim: #da3633;
     --yellow: #e3b341;
@@ -74,7 +74,7 @@
   .panel-title {
     font-size: 11px; font-weight: 700;
     text-transform: uppercase; letter-spacing: 1.5px;
-    color: var(--text-dim);
+    color: var(--accent);
     margin-bottom: 16px;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--panel-border);
@@ -119,7 +119,7 @@
   }
   .btn:hover { transform: translateY(-1px); }
   .btn:active { transform: translateY(0); }
-  .btn-primary { background: var(--accent); color: #040e26; }
+  .btn-primary { background: var(--accent); color: #1c0306; }
   .btn-primary:hover { background: var(--accent-dim); }
   .btn-danger  { background: var(--red); color: white; }
   .btn-danger:hover { background: var(--red-dim); }
@@ -131,7 +131,7 @@
     background: var(--panel-border);
     color: var(--text-dim);
   }
-  .btn-ghost:hover { background: #30363d; color: var(--text); }
+  .btn-ghost:hover { background: #6b1d27; color: var(--text); }
   .btn-sm { padding: 6px 12px; font-size: 12px; }
   .btn-lg { padding: 12px 24px; font-size: 15px; width: 100%; }
   .btn-icon { padding: 9px 14px; font-size: 16px; }
@@ -200,10 +200,10 @@
     text-align: center;
     transition: all 0.15s;
   }
-  .phase-btn:hover { border-color: #30363d; color: var(--text); }
+  .phase-btn:hover { border-color: #6b1d27; color: var(--text); }
   .phase-btn.active {
     background: var(--accent);
-    color: #040e26;
+    color: #1c0306;
     border-color: var(--accent);
   }
   .phase-btn.active-ht { background: #f59e0b; color: #111; border-color: #f59e0b; }
@@ -281,6 +281,10 @@
 <!-- ─── PAGE HEADER ───────────────────────────────────────────── -->
 <div class="page-header">
   <div class="page-title">UCL Match Operations Center</div>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <span id="live-note" style="font-size:12px;color:var(--text-dim);"></span>
+    <button class="btn btn-primary btn-sm" id="live-btn" onclick="toggleLive()">Go live</button>
+  </div>
   <div class="ws-status">
     <div class="ws-dot" id="ws-dot"></div>
     <span id="ws-label">Connecting…</span>
@@ -297,15 +301,18 @@
       <div class="form-group" style="margin-bottom:0">
         <label>Home Team (Abbr.)</label>
         <input type="text" id="t1" value="SJC" maxlength="5" oninput="updateTeams()">
+        <select id="squad1" onchange="pickSquad(1)" style="margin-top:8px;"><option value="">Website team…</option></select>
       </div>
       <div class="form-group" style="margin-bottom:0">
         <label>Away Team (Abbr.)</label>
         <input type="text" id="t2" value="DPS" maxlength="5" oninput="updateTeams()">
+        <select id="squad2" onchange="pickSquad(2)" style="margin-top:8px;"><option value="">Website team…</option></select>
       </div>
     </div>
     <div class="score-display">
       <div class="score-row">
         <span class="score-team-name" id="t1-label">SJC</span>
+        <select id="scorer1" aria-label="Scorer" style="flex:1;max-width:260px;"><option value="">Scorer…</option></select>
         <div class="btn-group">
           <button class="btn btn-primary btn-sm" onclick="changeScore('score1',1)">+1 Goal</button>
           <button class="btn btn-danger btn-sm" onclick="changeScore('score1',-1)">−1</button>
@@ -315,6 +322,7 @@
       <div class="score-divider-line"></div>
       <div class="score-row">
         <span class="score-team-name" id="t2-label">DPS</span>
+        <select id="scorer2" aria-label="Scorer" style="flex:1;max-width:260px;"><option value="">Scorer…</option></select>
         <div class="btn-group">
           <button class="btn btn-primary btn-sm" onclick="changeScore('score2',1)">+1 Goal</button>
           <button class="btn btn-danger btn-sm" onclick="changeScore('score2',-1)">−1</button>
@@ -324,7 +332,7 @@
     </div>
 
     <div class="form-group" style="margin-bottom:10px;">
-      <label>Last Goal Scorer (optional)</label>
+      <label>Or type a scorer not in the list</label>
       <div class="inline-row" style="gap:8px;">
         <input type="text" id="goal-scorer" placeholder="Player name">
         <select id="goal-scorer-pos" style="flex:0 0 90px;">
@@ -483,9 +491,34 @@
         <input type="text" id="sponsor-text" value="Powered by your school sponsors">
       </div>
     </div>
+    <div class="form-group">
+      <label>Logo on the bar</label>
+      <select id="bar-logo" onchange="pickBarLogo()"><option value="">No logo</option></select>
+    </div>
     <div class="btn-group" style="margin-bottom:20px;">
       <button class="btn btn-primary" onclick="toggleSponsor(true)">Deploy Banner</button>
       <button class="btn btn-danger" onclick="toggleSponsor(false)">Retract</button>
+    </div>
+
+    <div class="section-sep">Full Screen Advert</div>
+    <div class="inline-row" style="margin-bottom:10px;">
+      <div class="form-group">
+        <label>Advert</label>
+        <select id="ad-pick"><option value="">Sponsor text only</option></select>
+      </div>
+      <div class="form-group" style="flex:0 0 130px;">
+        <label>Length</label>
+        <select id="ad-length">
+          <option value="10">10 sec</option>
+          <option value="15" selected>15 sec</option>
+          <option value="30">30 sec</option>
+          <option value="0">Until retracted</option>
+        </select>
+      </div>
+    </div>
+    <div class="btn-group" style="margin-bottom:6px;">
+      <button class="btn btn-primary" onclick="showAd()">Go Full Screen</button>
+      <button class="btn btn-danger" onclick="hideAd()">End Advert</button>
     </div>
 
     <div class="section-sep">Overlay Faders</div>
@@ -562,6 +595,7 @@
   </div>
 </div>
 
+<script src="local-token.js"></script>
 <script>
   // ─── STATE ─────────────────────────────────────────────────────
   let timerInterval = null;
@@ -593,7 +627,14 @@
     goalScorerPosition: '',
     subOutPosition: '', subInPosition: '',
     editedAt: 0, // last operator action
+    // Squads and the goals of this match
+    matchKey: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    team1Id: '', team2Id: '', goals: [],
+    // Adverts
+    showAd: false, ad: null, adEndsAt: 0, barLogo: '',
+    goalScorerPhoto: '', goalScorerBio: '', goalCrest: '', goalMinute: 0, goalMatchCount: 0, goalTournamentCount: 0,
   };
+  let teams = [], tally = {}, media = [];
   state.sponsorText = document.getElementById('sponsor-text').defaultValue;
 
   // Banner triggers as last delivered to (or received from) the server.
@@ -605,7 +646,7 @@
   // ─── WEBSOCKET ─────────────────────────────────────────────────
   let ws;
   function connect() {
-    ws = new WebSocket('ws://127.0.0.1:8080');
+    ws = new WebSocket('ws://127.0.0.1:8080', 'dashboard'); // the server sends this one the squads
     ws.onopen = () => {
       document.getElementById('ws-dot').className = 'ws-dot connected';
       document.getElementById('ws-label').textContent = 'Live';
@@ -614,6 +655,9 @@
       let data;
       try { data = JSON.parse(e.data); } catch (err) { return; }
       if (!data || typeof data !== 'object') return;
+      if (data.type === 'roster') { setRoster(data); return; }
+      if (data.type === 'obs') { showLive(data); return; }
+      if (data.type === 'media') { media = Array.isArray(data.items) ? data.items : []; fillMedia(); return; }
       document.body.removeAttribute('inert');
       const replay = !!data.replay;
       const empty = !!data.empty;
@@ -691,6 +735,130 @@
     el('fade-sponsor').value = state.sponsorOpacity;
     el('fade-sponsor-val').textContent = Math.round(state.sponsorOpacity * 100) + '%';
     if (changed('sponsorText')) el('sponsor-text').value = state.sponsorText;
+    if (changed('team1Id') || changed('team2Id')) fillSquads();
+    if (changed('barLogo')) fillMedia();
+  }
+
+  // ─── GOING LIVE ─────────────────────────────────────────────────
+  let streaming = false, armed = false;
+  function showLive(status) {
+    if (status) {
+      streaming = !!status.streaming;
+      document.getElementById('live-note').textContent = status.error || (streaming ? 'ON AIR' : 'Off air');
+    }
+    armed = false;
+    const button = document.getElementById('live-btn');
+    button.textContent = streaming ? 'End stream' : 'Go live';
+    button.className = `btn btn-sm ${streaming ? 'btn-danger' : 'btn-primary'}`;
+  }
+
+  // Two clicks, so a stray click can neither start nor end the stream.
+  function toggleLive() {
+    if (!window.OBS_TOKEN) {
+      document.getElementById('live-note').textContent = 'Run npm run match first, then reload.';
+      return;
+    }
+    if (!armed) {
+      armed = true;
+      document.getElementById('live-btn').textContent = streaming ? 'Click again to end' : 'Click again to go live';
+      setTimeout(() => { if (armed) showLive(); }, 4000);
+      return;
+    }
+    showLive();
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', action: streaming ? 'stop' : 'start', token: window.OBS_TOKEN }));
+  }
+
+  // ─── ADVERTS ────────────────────────────────────────────────────
+  function fillMedia() {
+    const label = m => m.tier ? `${m.name} (${m.tier})` : m.name;
+    const pick = document.getElementById('ad-pick');
+    const picked = pick.value;
+    pick.replaceChildren(new Option('Sponsor text only', ''), ...media.map(m => new Option(label(m), m.name)));
+    pick.value = media.some(m => m.name === picked) ? picked : '';
+    const logos = media.filter(m => m.src && m.kind !== 'video');
+    const bar = document.getElementById('bar-logo');
+    bar.replaceChildren(new Option('No logo', ''), ...logos.map(m => new Option(label(m), m.src)));
+    bar.value = logos.some(m => m.src === state.barLogo) ? state.barLogo : '';
+  }
+
+  function pickBarLogo() {
+    state.barLogo = document.getElementById('bar-logo').value;
+    send();
+  }
+
+  function showAd() {
+    const item = media.find(m => m.name === document.getElementById('ad-pick').value);
+    const secs = Number(document.getElementById('ad-length').value);
+    state.sponsorText = document.getElementById('sponsor-text').value;
+    state.ad = item ? { ...item } : { name: state.sponsorText, tier: '', kind: 'logo', src: '' };
+    state.adEndsAt = secs ? Date.now() + secs * 1000 : 0;
+    state.showAd = true;
+    send();
+  }
+
+  function hideAd() {
+    state.showAd = false;
+    send();
+  }
+
+  // ─── SQUADS ─────────────────────────────────────────────────────
+  function setRoster(data) {
+    teams = Array.isArray(data.teams) ? data.teams : [];
+    tally = data.tally || {};
+    fillSquads();
+  }
+
+  const teamOf = (n) => teams.find(t => t.id === state[`team${n}Id`]);
+
+  function fillSquads() {
+    for (const n of [1, 2]) {
+      const squad = document.getElementById(`squad${n}`);
+      squad.replaceChildren(new Option('Website team…', ''), ...teams.map(t => new Option(t.name, t.id)));
+      squad.value = teamOf(n) ? state[`team${n}Id`] : '';
+      const players = teamOf(n)?.players || [];
+      const scorer = document.getElementById(`scorer${n}`);
+      const picked = scorer.value;
+      scorer.replaceChildren(new Option(players.length ? 'Scorer…' : teamOf(n) ? 'No squad listed' : 'Pick a website team first', ''), ...players.map(p => new Option(p.name, p.id)));
+      scorer.value = players.some(p => p.id === picked) ? picked : '';
+    }
+  }
+
+  function pickSquad(n) {
+    state[`team${n}Id`] = document.getElementById(`squad${n}`).value;
+    const team = teamOf(n);
+    if (team) {
+      // Scorebug short name: the last word of the team's name; edit it if you like.
+      document.getElementById(`t${n}`).value = team.name.trim().split(/\s+/).pop().slice(0, 5);
+    }
+    fillSquads();
+    updateTeams();
+  }
+
+  // Records the goal and fills what the overlay shows about the scorer.
+  function recordGoal(n) {
+    const select = document.getElementById(`scorer${n}`);
+    const player = teamOf(n)?.players.find(p => p.id === select.value);
+    const typed = document.getElementById('goal-scorer').value.trim();
+    const name = player ? player.name : typed;
+    const playerId = player ? player.id : typed ? `name:${state[`team${n}`]}:${typed.toLowerCase()}` : '';
+    state.showAd = false;
+    state.goals = [...(state.goals || []), { team: n, playerId }];
+    const inMatch = playerId ? state.goals.filter(g => g.playerId === playerId).length : 0;
+    Object.assign(state, {
+      goalTeam: `team${n}`,
+      goalScorer: name,
+      goalScorerPosition: document.getElementById('goal-scorer-pos').value || player?.position || '',
+      goalScorerPhoto: player?.photo || '',
+      goalScorerBio: player?.bio || '',
+      goalCrest: teamOf(n)?.logo || '',
+      goalMinute: Math.floor(clockNow() / 60) + 1,
+      goalMatchCount: inMatch,
+      goalTournamentCount: playerId ? (tally[playerId] || 0) + inMatch : 0,
+      goalTrigger: Date.now(),
+    });
+    select.value = '';
+    document.getElementById('goal-scorer').value = '';
+    document.getElementById('goal-scorer-pos').value = '';
   }
 
   // ─── TEAMS ─────────────────────────────────────────────────────
@@ -705,15 +873,16 @@
 
   // ─── SCORE ─────────────────────────────────────────────────────
   function changeScore(key, delta) {
-    state[key] = Math.max(0, state[key] + delta);
-    document.getElementById(key === 'score1' ? 'score1-disp' : 'score2-disp').textContent = state[key];
-    if (delta > 0) {
-      state.goalTeam            = key === 'score1' ? 'team1' : 'team2';
-      state.goalScorer          = document.getElementById('goal-scorer').value.trim();
-      state.goalScorerPosition  = document.getElementById('goal-scorer-pos').value;
-      state.goalTrigger         = Date.now();
-      document.getElementById('goal-scorer').value = '';
-      document.getElementById('goal-scorer-pos').value = '';
+    const n = key === 'score1' ? 1 : 2;
+    const before = state[key];
+    state[key] = Math.max(0, before + delta);
+    document.getElementById(`score${n}-disp`).textContent = state[key];
+    if (delta > 0) recordGoal(n);
+    else if (state[key] < before) {
+      const goals = [...(state.goals || [])];
+      const last = goals.map(g => g.team).lastIndexOf(n);
+      if (last >= 0) goals.splice(last, 1);
+      state.goals = goals;
     }
     send();
   }
@@ -721,8 +890,10 @@
   function replayGoal() {
     const name = document.getElementById('goal-scorer').value.trim();
     if (name) {
-      state.goalScorer         = name;
-      state.goalScorerPosition = document.getElementById('goal-scorer-pos').value;
+      Object.assign(state, {
+        goalScorer: name, goalScorerPosition: document.getElementById('goal-scorer-pos').value,
+        goalScorerPhoto: '', goalScorerBio: '', goalMatchCount: 0, goalTournamentCount: 0,
+      });
     }
     state.goalTrigger        = Date.now();
     send();

@@ -2,6 +2,9 @@ const WebSocket = require('ws');
 const fs = require('fs');
 const path = require('path');
 const { loadKeys, createPhoneServer } = require('./phone');
+const { createRoster, createLedger } = require('./roster');
+const { createMedia } = require('./media');
+const obs = require('./obs');
 
 // Optional env file; variables already set in the environment win.
 const ENV_FILE = process.env.BROADCAST_ENV_FILE || path.join(__dirname, '.env');
@@ -29,6 +32,11 @@ const PHONE_PORT = readPort('BROADCAST_PHONE_PORT', 8787);
 const KEYS_FILE = process.env.BROADCAST_KEYS_FILE || path.join(__dirname, 'phone-keys.json');
 
 const STATE_FILE = process.env.BROADCAST_STATE_FILE || path.join(__dirname, 'state.json');
+const GOALS_FILE = process.env.BROADCAST_GOALS_FILE || path.join(path.dirname(STATE_FILE), 'goals.json');
+const loadSquads = createRoster(process.env.FIREBASE_DATABASE_URL, (msg) => console.log(msg));
+const ledger = createLedger(GOALS_FILE);
+const SPONSORS_DIR = process.env.BROADCAST_SPONSORS_DIR || path.join(__dirname, 'sponsors');
+const listMedia = createMedia(process.env.FIREBASE_DATABASE_URL, SPONSORS_DIR, (msg) => console.log(msg));
 const POSSESSION_TICK_MS = 1000;
 // Time is credited up to this long after the possession phone was last heard.
 const POSSESSION_CREDIT_MS = 4 * 1000;
@@ -169,7 +177,8 @@ process.on('SIGTERM', flushAndExit);
 const wss = new WebSocket.Server({
   host: HOST,
   port: PORT,
-  verifyClient: ({ origin }) => !/^https?:\/\//i.test(origin || ''),
+  // http://absolute is how OBS serves a local file to its browser source.
+  verifyClient: ({ origin }) => origin === 'http://absolute' || !/^https?:\/\//i.test(origin || ''),
 });
 
 wss.on('listening', () => {
@@ -223,6 +232,7 @@ function store(text) {
   const state = JSON.parse(text);
   latestState = MATCH_ID ? JSON.stringify({ ...state, cloudMatchId: MATCH_ID }) : text;
   clockRunning = !!state.clockRunning;
+  ledger.record(MATCH_ID || state.matchKey, state.goals);
   schedulePersist();
   syncCloud();
 }
@@ -312,6 +322,28 @@ setInterval(() => {
   if (pendingMs[1] || pendingMs[2]) publish(() => {});
 }, POSSESSION_TICK_MS);
 
+// Squads and earlier goals, sent only to the client that asked.
+async function sendRoster(ws) {
+  const teams = await loadSquads();
+  const current = currentState();
+  const tally = ledger.tally(MATCH_ID || (current && current.matchKey) || '');
+  if (teams.length && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'roster', teams, tally }));
+}
+
+async function sendMedia(ws) {
+  const items = await listMedia();
+  if (items.length && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'media', items }));
+}
+
+// The dashboard's "Go live" button. The token proves it can read local files.
+async function handleObs(ws, message) {
+  const config = obs.readConfig();
+  if (!config) return;
+  const action = ['start', 'stop'].includes(message.action) && message.token === config.token ? message.action : 'status';
+  const result = await obs.streamControl(action, config);
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'obs', ...result }));
+}
+
 // Merges a dashboard message with the server's stats. Returns the original text
 // when nothing has to change.
 function mergeIncoming(text) {
@@ -350,6 +382,13 @@ wss.on('connection', (ws) => {
     if (!isJsonObject(text)) {
       return; // ignore non-object messages: not stored, not relayed
     }
+    if (ws.protocol === 'dashboard') {
+      const request = JSON.parse(text);
+      if (request.type === 'obs') {
+        handleObs(ws, request).catch((err) => console.error('OBS control failed:', err.message));
+        return;
+      }
+    }
     accrue(); // under the clock state that applied until now
     const merged = mergeIncoming(text);
     store(merged);
@@ -363,6 +402,12 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('error', () => {});
+
+  if (ws.protocol === 'dashboard') {
+    sendRoster(ws).catch((err) => console.error('Roster send failed:', err.message));
+    sendMedia(ws).catch((err) => console.error('Sponsor list failed:', err.message));
+    handleObs(ws, {}).catch((err) => console.error('OBS status failed:', err.message));
+  }
 });
 
 wss.on('error', (err) => {
