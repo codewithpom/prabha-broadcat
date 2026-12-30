@@ -82,22 +82,49 @@ test('capture devices are listed once, and again only when asked', async (t) => 
   assert.equal(listings(obs), 2);
 });
 
-test('only the newest five replays are kept, and other files are left alone', async (t) => {
+test('every replay is kept, named after the score, and can be shown again', async (t) => {
   const dir = temp(t);
-  fs.writeFileSync(path.join(dir, 'Replay mine.mkv'), '');
   let saved = 0;
   let cursor = 0;
+  let last;
   const obs = await fakeObs(t, (type) => {
-    if (type === 'SaveReplayBuffer') { saved += 1; fs.writeFileSync(path.join(dir, `Replay ${saved}.mkv`), ''); return {}; }
-    if (type === 'GetLastReplayBufferReplay') return saved ? { savedReplayPath: path.join(dir, `Replay ${saved}.mkv`) } : {};
+    if (type === 'SaveReplayBuffer') {
+      saved += 1;
+      last = path.join(dir, `Replay ${saved}.mp4`).replace(/\\/g, '/');
+      fs.writeFileSync(last, '');
+      return {};
+    }
+    if (type === 'GetLastReplayBufferReplay') return saved ? { savedReplayPath: last } : {};
     if (type === 'GetReplayBufferStatus') return { outputActive: true };
+    if (type === 'GetRecordDirectory') return { recordDirectory: dir };
     if (type === 'GetMediaInputStatus') { cursor += 10; return { mediaState: 'OBS_MEDIA_STATE_PLAYING', mediaDuration: 30000, mediaCursor: 25000 + cursor }; }
     return sceneAnswers(type);
   });
-  const d = director(obs, dir);
+  fs.writeFileSync(path.join(dir, 'holiday.mp4'), '');
+  const d = createDirector({ readConfig: () => obs.config, videosDir: temp(t), droneReady: async () => false, label: () => 'AAA 1-0 B/B: 23min', poll: 1 });
   for (let i = 0; i < 7; i += 1) assert.equal((await d.run('replay', { seconds: 8, speed: 100 })).error, undefined);
+  const { folder, files } = await d.replays();
+  assert.equal(folder, dir);
+  assert.equal(files.length, 7);
+  assert.ok(files.every((f) => /^Replay \d AAA 1-0 BB 23min\.mp4$/.test(f.name) && f.url.startsWith('file:')));
+
+  assert.equal((await d.run('clip', { file: files[3].name, speed: 50 })).error, undefined);
+  const shown = obs.calls.filter(([type, data]) => type === 'SetInputSettings' && data.inputSettings.local_file).pop()[1].inputSettings;
+  assert.ok(shown.local_file.endsWith(files[3].name));
+  assert.equal(shown.speed_percent, 50);
+  assert.match((await d.run('clip', { file: '../holiday.mp4' })).error, /no longer there/);
   await d.run('match');
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['Replay 3.mkv', 'Replay 4.mkv', 'Replay 5.mkv', 'Replay 6.mkv', 'Replay 7.mkv', 'Replay mine.mkv']);
+});
+
+test('the replays screen lists files and asks to show the chosen one', async () => {
+  const p = await loadPage('replays.html');
+  p.w.OBS_TOKEN = 'tok';
+  p.socket.open();
+  p.socket.receive({ type: 'replays', folder: 'X', files: [{ name: 'Replay new.mp4', url: 'file:///n.mp4', size: 1048576 }, { name: 'Replay old.mp4', url: 'file:///o.mp4', size: 1048576 }] });
+  assert.equal(p.el('list').children.length, 2);
+  p.el('list').children[1].querySelector('button').click();
+  p.el('play-air').click();
+  assert.deepEqual(p.socket.sent.at(-1), { type: 'replays', action: 'play', token: 'tok', file: 'Replay old.mp4', speed: 100, sound: false });
 });
 
 test('the idle drone source retries every ten seconds, not two', async () => {

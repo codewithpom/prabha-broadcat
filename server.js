@@ -1,6 +1,7 @@
 const WebSocket = require('ws');
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
 const { loadKeys, createPhoneServer } = require('./phone');
 const { createRoster, createLedger } = require('./roster');
 const { createMedia } = require('./media');
@@ -344,7 +345,40 @@ const director = createDirector({
   readConfig: obs.readConfig,
   videosDir: VIDEOS_DIR,
   droneReady: () => droneReady(obs.readConfig()?.dronePath),
+  label: () => replayLabel(),
 });
+
+// The score and minute, for the name of a saved replay.
+function replayLabel() {
+  let s;
+  try {
+    s = JSON.parse(latestState);
+  } catch {
+    return '';
+  }
+  if (!s?.team1) return '';
+  const running = s.clockRunning ? (Date.now() - s.clockUpdatedAt) / 1000 : 0;
+  const end = { '1ST': 45 * 60, '2ND': 90 * 60 }[s.matchPhase]; // the clock stops there on screen too
+  const minute = Math.floor(Math.min(s.clockSeconds + running, end ?? Infinity) / 60);
+  return `${s.team1} ${s.score1}-${s.score2} ${s.team2}${Number.isFinite(minute) ? ` ${minute}min` : ''}`;
+}
+
+// The replays screen: list them, show one on air again, or open the folder.
+async function handleReplays(ws, message) {
+  const config = obs.readConfig();
+  if (!config || message.token !== config.token) return;
+  const report = {};
+  try {
+    if (message.action === 'play') report.error = (await director.run('clip', message)).error;
+    Object.assign(report, await director.replays());
+    if (message.action === 'folder' && process.platform === 'win32') {
+      spawn('explorer.exe', [path.normalize(report.folder)], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } catch (err) {
+    report.error = err.message;
+  }
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'replays', ...report }));
+}
 
 async function handleOnAir(ws, message) {
   const config = obs.readConfig();
@@ -432,6 +466,10 @@ wss.on('connection', (ws) => {
       const request = JSON.parse(text);
       if (request.type === 'obs') {
         handleObs(ws, request).catch((err) => console.error('OBS control failed:', err.message));
+        return;
+      }
+      if (request.type === 'replays') {
+        handleReplays(ws, request).catch((err) => console.error('Replay list failed:', err.message));
         return;
       }
       if (request.type === 'onair') {

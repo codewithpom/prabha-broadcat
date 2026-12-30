@@ -5,11 +5,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { connectObs, largestMode } = require('./obs');
+const { pathToFileURL } = require('url');
 
 const VIDEO_FILE = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 const WIRELESS = 'wireless';
 const REPLAY_BUFFER_SECONDS = 30;
-const REPLAYS_KEPT = 5;
+const REPLAY_FILE = /^Replay .*\.(mp4|mkv)$/i;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fit = { positionX: 0, positionY: 0, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: 1920, boundsHeight: 1080 };
 
@@ -20,6 +21,28 @@ const listVideos = (dir) => {
     return [];
   }
 };
+
+// Every saved replay in OBS's recording folder, newest first.
+const listReplays = (dir) => fs.readdirSync(dir).filter((name) => REPLAY_FILE.test(name))
+  .map((name) => {
+    const { mtimeMs, size } = fs.statSync(path.join(dir, name));
+    return { name, time: mtimeMs, size, url: pathToFileURL(path.join(dir, name)).href };
+  })
+  .sort((a, b) => b.time - a.time);
+
+// Adds the score and minute to a new replay's file name, so it can be found later.
+function labelled(file, label) {
+  const words = String(label || '').replace(/[^\p{L}\p{N} _-]+/gu, '').trim();
+  if (!words) return file;
+  const { dir, name, ext } = path.parse(file);
+  const renamed = path.join(dir, `${name} ${words}${ext}`).replace(/\\/g, '/');
+  try {
+    fs.renameSync(file, renamed);
+    return renamed;
+  } catch {
+    return file; // still in use: keep OBS's name
+  }
+}
 
 // This laptop's addresses on the network, Wi-Fi first.
 function lanAddresses(interfaces = os.networkInterfaces()) {
@@ -130,11 +153,10 @@ async function startReplayBuffer(obs, pause = 1500) {
   }
 }
 
-function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
+function createDirector({ readConfig, videosDir, droneReady, label = () => '', poll = 250 }) {
   let connection = null;
   let turn = 0; // a newer button press cancels the automatic return of an older one
   const feeds = new WeakMap(); // capture devices, listed once per connection
-  let replays = []; // replay files saved by this director, oldest first
 
   async function connect() {
     const config = readConfig();
@@ -202,20 +224,24 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
     returnAfter(obs, inputName, sceneName, mine).catch(() => {});
   }
 
-  // Deletes all but the newest replays. One still in use is tried again next time.
-  function prune() {
-    const old = replays.slice(0, -REPLAYS_KEPT).filter((file) => {
-      try {
-        fs.unlinkSync(file);
-        return false;
-      } catch (err) {
-        return err.code !== 'ENOENT';
-      }
-    });
-    replays = [...old, ...replays.slice(-REPLAYS_KEPT)];
+  // Puts a saved replay on air; `from` is how much of its end to show, in milliseconds.
+  async function playReplay(obs, mine, file, { speed, sound }, from) {
+    const half = Number(speed) === 50;
+    // Recorded sound is off unless asked for: the live microphone is still on.
+    const audible = sound === true && !half;
+    await obs.request('SetInputMute', { inputName: 'Replay clip', inputMuted: !audible });
+    await obs.request('SetInputAudioMonitorType', { inputName: 'Replay clip', monitorType: audible ? 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT' : 'OBS_MONITORING_TYPE_NONE' });
+    await play(obs, mine, 'Replay', 'Replay clip', { local_file: file, speed_percent: half ? 50 : 100 }, from);
   }
 
   const actions = {
+    // A saved replay, picked on the replays screen.
+    async clip(obs, mine, { file, ...options }) {
+      const { recordDirectory } = await obs.request('GetRecordDirectory');
+      if (!listReplays(recordDirectory).some((r) => r.name === file)) throw new Error('That replay is no longer there.');
+      await playReplay(obs, mine, path.join(recordDirectory, file).replace(/\\/g, '/'), options);
+    },
+
     match: (obs) => show(obs, 'Match'),
 
     async replay(obs, mine, { seconds, speed, sound }) {
@@ -234,15 +260,8 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
         file = await last();
       }
       if (!file || file === before) throw new Error('OBS did not save the replay');
-      if (!replays.includes(file)) replays.push(file);
-      prune();
       const length = Math.min(Math.max(Number(seconds) || 8, 3), REPLAY_BUFFER_SECONDS);
-      const half = Number(speed) === 50;
-      // Recorded sound is off unless asked for: the live microphone is still on.
-      const audible = sound === true && !half;
-      await obs.request('SetInputMute', { inputName: 'Replay clip', inputMuted: !audible });
-      await obs.request('SetInputAudioMonitorType', { inputName: 'Replay clip', monitorType: audible ? 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT' : 'OBS_MONITORING_TYPE_NONE' });
-      await play(obs, mine, 'Replay', 'Replay clip', { local_file: file, speed_percent: half ? 50 : 100 }, length * 1000);
+      await playReplay(obs, mine, labelled(file, label()), { speed, sound }, length * 1000);
     },
 
     async video(obs, mine, { file }) {
@@ -304,7 +323,14 @@ function createDirector({ readConfig, videosDir, droneReady, poll = 250 }) {
     return report;
   }
 
-  return { run };
+  // Where OBS saves replays, and what is in there.
+  async function replays() {
+    const obs = await connect();
+    const { recordDirectory } = await obs.request('GetRecordDirectory');
+    return { folder: recordDirectory, files: listReplays(recordDirectory) };
+  }
+
+  return { run, replays };
 }
 
-module.exports = { createDirector, setupScenes, startReplayBuffer, listVideos, droneUrls, watchUrls, WIRELESS };
+module.exports = { createDirector, setupScenes, startReplayBuffer, listVideos, listReplays, droneUrls, watchUrls, WIRELESS };

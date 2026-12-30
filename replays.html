@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replays</title>
+<style>
+  :root { --gold: #f5c542; --bg: #120204; --panel: #220609; --raised: #32090f; --line: #4a1219; --text: #f4eeee; --dim: #c7979d; --red: #e0233d; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  h1 { color: var(--gold); font-size: 20px; margin-bottom: 4px; }
+  p { color: var(--dim); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 20px; margin-top: 16px; align-items: start; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  ul { list-style: none; padding: 0; max-height: 75vh; overflow-y: auto; }
+  li button { width: 100%; text-align: left; margin-bottom: 6px; }
+  li small { display: block; color: var(--dim); }
+  button, select { font: inherit; font-size: 14px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+  button[aria-current="true"] { border-color: var(--gold); background: var(--raised); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .player { position: sticky; top: 20px; }
+  video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+  #play-air { background: var(--red); font-weight: 700; }
+  #note { min-height: 20px; color: var(--gold); }
+</style>
+</head>
+<body>
+<h1>Replays</h1>
+<p>Every replay you have saved, newest first. The files are in <span id="folder">…</span></p>
+<main>
+  <ul id="list"></ul>
+  <div class="player">
+    <video id="video" controls preload="metadata"></video>
+    <div class="actions">
+      <button id="play-air" disabled>Show on air</button>
+      <select id="speed" aria-label="Speed">
+        <option value="normal">Normal</option>
+        <option value="sound">With sound</option>
+        <option value="half">Half speed</option>
+      </select>
+      <button id="open-folder">Open folder</button>
+    </div>
+    <p id="note" role="status"></p>
+  </div>
+</main>
+
+<script src="local-token.js"></script>
+<script>
+  const byId = (id) => document.getElementById(id);
+  let ws = null;
+  let files = [];
+  let chosen = null;
+
+  function send(action, extra) {
+    if (!window.OBS_TOKEN) { byId('note').textContent = 'Run npm run match first, then reload.'; return; }
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'replays', action, token: window.OBS_TOKEN, ...extra }));
+  }
+
+  function choose(file) {
+    chosen = file.name;
+    byId('video').src = file.url;
+    byId('play-air').disabled = false;
+    render();
+  }
+
+  function render() {
+    byId('list').replaceChildren(...files.map((file) => {
+      const button = document.createElement('button');
+      button.textContent = file.name.replace(/^Replay |\.(mp4|mkv)$/gi, '');
+      button.setAttribute('aria-current', file.name === chosen);
+      button.onclick = () => choose(file);
+      const size = document.createElement('small');
+      size.textContent = `${(file.size / 1048576).toFixed(0)} MB`;
+      button.append(size);
+      const item = document.createElement('li');
+      item.append(button);
+      return item;
+    }));
+  }
+
+  function connect() {
+    ws = new WebSocket('ws://127.0.0.1:8080', 'dashboard');
+    ws.onopen = () => { byId('note').textContent = ''; send('list'); };
+    ws.onmessage = ({ data }) => {
+      const d = JSON.parse(data);
+      if (d.type !== 'replays') return;
+      byId('note').textContent = d.error || '';
+      if (!d.files) return;
+      byId('folder').textContent = d.folder;
+      const changed = d.files.map((f) => f.name).join() !== files.map((f) => f.name).join();
+      files = d.files;
+      if (!chosen && files.length) choose(files[0]);
+      else if (changed) render();
+      if (!files.length) byId('note').textContent = 'No replays yet. Press Replay on the dashboard.';
+    };
+    ws.onclose = () => { byId('note').textContent = 'Waiting for npm run match…'; setTimeout(connect, 2000); };
+  }
+
+  byId('play-air').onclick = () => {
+    const speed = byId('speed').value;
+    send('play', { file: chosen, speed: speed === 'half' ? 50 : 100, sound: speed === 'sound' });
+  };
+  byId('open-folder').onclick = () => send('folder');
+  setInterval(() => send('list'), 5000); // new replays appear by themselves
+  connect();
+</script>
+</body>
+</html>

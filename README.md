@@ -135,7 +135,7 @@ The four buttons at the top of the dashboard decide what viewers see.
 | **Video** | A file from the `videos/` folder with the score on top, then back to Match. |
 | **Drone** | The drone with the score on top, until you press Match. |
 
-- **Replay** can start up to 2 seconds earlier than asked. The clip contains the graphics that were on screen then, and its sound is muted so the live microphone carries on. OBS saves every replay to your Videos folder; delete them after the match.
+- **Replay** can start up to 2 seconds earlier than asked. The clip contains the graphics that were on screen then, and its sound is muted so the live microphone carries on. Every replay is kept as an MP4 in your Videos folder, with the score and minute in its name, ready to edit and upload. **All replays** on the dashboard opens a screen (`replays.html`) to watch them and show one on air again.
 - **Drone over Wi-Fi:** any drone app that can live stream to a custom RTMP address. Put the laptop and the phone or controller on the same Wi-Fi or hotspot, enter the address shown on the dashboard, and wait for "Wi-Fi signal: receiving". When Windows asks about network access for `mediamtx`, choose **Allow**. Expect a few seconds of delay.
 - **Drone by cable:** HDMI from the controller into a USB capture card; pick it in the list under the Drone button.
 

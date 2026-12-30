@@ -239,7 +239,7 @@ async function configure(obs, env, log) {
     await obs.request('SetVideoSettings', video);
   }
   // A keyframe every 2 seconds: YouTube asks for it, and a replay can only start on one.
-  for (const [parameterName, parameterValue] of [['StreamEncoder', 'x264'], ['VBitrate', '4000'], ['RecFormat2', 'mkv'], ['UseAdvanced', 'true'], ['x264Settings', 'keyint=60 min-keyint=60']]) {
+  for (const [parameterName, parameterValue] of [['StreamEncoder', 'x264'], ['VBitrate', '4000'], ['RecFormat2', 'hybrid_mp4'], ['UseAdvanced', 'true'], ['x264Settings', 'keyint=60 min-keyint=60']]) {
     await obs.request('SetProfileParameter', { parameterCategory: 'SimpleOutput', parameterName, parameterValue });
   }
 
